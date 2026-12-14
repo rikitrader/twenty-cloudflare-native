@@ -36,9 +36,9 @@ const views = async () => crmViews(env, workspace, await objects());
 
 it('provides real standard object fields, coherent inverse relations and UUID metadata identifiers', async () => {
   const all = await objects();
-  expect(all.filter(object => !object.isSystem).map(object => object.nameSingular)).toEqual(['person', 'company', 'opportunity', 'activity']);
+  expect(all.filter(object => !object.isSystem).map(object => object.nameSingular)).toEqual(['person', 'company', 'opportunity', 'activity', 'task', 'note', 'workflow']);
   for (const object of all) {
-    expect(object.isSystem).toBe(['workspaceMember', 'blocklist', 'workflowVersion', 'workflow', 'attachment', 'task', 'note', 'taskTarget', 'noteTarget'].includes(object.nameSingular));
+    expect(object.isSystem).toBe(['workspaceMember', 'blocklist', 'workflowVersion', 'workflowRun', 'attachment', 'taskTarget', 'noteTarget'].includes(object.nameSingular));
     expect(object.fieldsList.some((field: any) => field.id === object.labelIdentifierFieldMetadataId)).toBe(true);
     for (const field of object.fieldsList) {
       expect(field.id).toMatch(/^[a-f\d-]{36}$/);
@@ -68,28 +68,30 @@ it('uses the exact upstream OPEN enum for editable objects and fields, retaining
     const writableSystem = ['task', 'note', 'taskTarget', 'noteTarget', 'blocklist'].includes(object.nameSingular);
     expect(object.writability).toBe(object.isSystem && !writableSystem ? 'SYSTEM' : 'OPEN');
     for (const field of object.fieldsList) {
-      const editable = (!object.isSystem || writableSystem) && !['id', 'createdAt', 'updatedAt', 'deletedAt'].includes(field.name) && field.relation?.type !== 'ONE_TO_MANY';
+      // Workflow statuses / published version are derived from versions, so they stay read-only.
+      const derived = object.nameSingular === 'workflow' && ['statuses', 'lastPublishedVersionId'].includes(field.name);
+      const editable = (!object.isSystem || writableSystem) && !derived && !['id', 'createdAt', 'updatedAt', 'deletedAt'].includes(field.name) && field.relation?.type !== 'ONE_TO_MANY';
       expect(field.writability).toBe(editable ? 'OPEN' : 'SYSTEM');
       expect(field.isUIEditable).toBe(editable);
     }
   }
 });
 
-it('bootstraps four table views with usable field columns and sidebar object links without inserting CRM records', async () => {
+it('bootstraps seven table views with usable field columns and sidebar object links without inserting CRM records', async () => {
   const all = await objects();
   const defaultViews = await views();
-  expect(defaultViews).toHaveLength(4);
+  expect(defaultViews).toHaveLength(7);
   expect(defaultViews.every(view => view.key === 'INDEX' && view.type === 'TABLE')).toBe(true);
   for (const view of defaultViews) {
     expect(view.viewFields.filter((field: any) => field.isVisible).length).toBeGreaterThan(1);
     expect(view.viewFields.every((field: any) => field.viewId === view.id)).toBe(true);
   }
   const nav = await crmNavigation(env, workspace, all);
-  expect(nav.map(item => item.type)).toEqual(['OBJECT', 'OBJECT', 'OBJECT', 'OBJECT']);
+  expect(nav.map(item => item.type)).toEqual(Array(7).fill('OBJECT'));
   expect(nav.map(item => item.targetObjectMetadataId)).toEqual(all.filter(object => !object.isSystem).map(object => object.id));
   expect(db.prepare('SELECT count(*) AS count FROM contacts').get()).toMatchObject({ count: 0 });
   expect(db.prepare('SELECT count(*) AS count FROM saved_views').get()).toMatchObject({ count: 0 });
-  expect((await request('FindMinimalMetadata')).data.minimalMetadata.views).toHaveLength(4);
+  expect((await request('FindMinimalMetadata')).data.minimalMetadata.views).toHaveLength(7);
 });
 
 it('repairs incomplete legacy sidebar snapshots without overriding current tombstones', async () => {
@@ -97,10 +99,10 @@ it('repairs incomplete legacy sidebar snapshots without overriding current tombs
   const defaults = await crmNavigation(env, workspace, all);
   const activity = defaults.find(item => item.name === 'Activities')!;
   db.prepare('INSERT INTO workspace_settings VALUES (?,?,?,?,?)').run(workspace, 'navigationMenuItems', JSON.stringify([activity]), '2026-01-01', owner.subject);
-  expect((await crmNavigation(env, workspace, all)).map(item => item.name)).toEqual(['People', 'Companies', 'Opportunities', 'Activities']);
+  expect((await crmNavigation(env, workspace, all)).map(item => item.name)).toEqual(['People', 'Companies', 'Opportunities', 'Activities', 'Tasks', 'Notes', 'Workflows']);
   const people = defaults.find(item => item.name === 'People')!;
   db.prepare('INSERT INTO workspace_settings VALUES (?,?,?,?,?)').run(workspace, `crm.navigation-item:${people.id}`, 'null', '2026-01-02', owner.subject);
-  expect((await crmNavigation(env, workspace, all)).map(item => item.name)).toEqual(['Companies', 'Opportunities', 'Activities']);
+  expect((await crmNavigation(env, workspace, all)).map(item => item.name)).toEqual(['Companies', 'Opportunities', 'Activities', 'Tasks', 'Notes', 'Workflows']);
 });
 
 it('filters generated view queries by object and exact view type', async () => {
@@ -166,8 +168,8 @@ it('isolates personal navigation items to their user and rejects executable link
   const item = { type: 'LINK', link: 'https://example.test', name: 'Personal', userWorkspaceId };
   const created = await request('CreateManyNavigationMenuItems', { inputs: [item] }, member);
   expect(created.status).toBe(200);
-  expect((await request('FindManyNavigationMenuItems', {}, member)).data.navigationMenuItems).toHaveLength(5);
-  expect((await request('FindManyNavigationMenuItems')).data.navigationMenuItems).toHaveLength(4);
+  expect((await request('FindManyNavigationMenuItems', {}, member)).data.navigationMenuItems).toHaveLength(8);
+  expect((await request('FindManyNavigationMenuItems')).data.navigationMenuItems).toHaveLength(7);
   expect((await request('CreateManyNavigationMenuItems', { inputs: [{ ...item, link: 'javascript:alert(1)' }] }, member)).status).toBe(400);
   expect((await request('DeleteManyNavigationMenuItems', { ids: [created.data.createManyNavigationMenuItems[0].id] })).status).toBe(403);
 });
@@ -254,5 +256,16 @@ it('provides real engine commands with exact button contracts and availability c
   expect(commands.find(command => command.engineComponentKey === 'CREATE_NEW_RECORD')).toMatchObject({ __typename: 'CommandMenuItem', availabilityType: 'GLOBAL_OBJECT_CONTEXT', isPinned: true, frontComponentId: null });
   expect(commands.find(command => command.engineComponentKey === 'DELETE_RECORDS').conditionalAvailabilityExpression).toContain('canSoftDeleteObjectRecords');
   expect(commands.find(command => command.engineComponentKey === 'IMPORT_RECORDS')).toMatchObject({ availabilityType: 'GLOBAL_OBJECT_CONTEXT', shortLabel: 'Import' });
+  expect(commands.find(command => command.engineComponentKey === 'IMPORT_RECORDS')?.conditionalAvailabilityExpression).toContain('permissionFlags.IMPORT_CSV');
+  expect(commands.find(command => command.engineComponentKey === 'EXPORT_VIEW')).toMatchObject({ availabilityType: 'GLOBAL_OBJECT_CONTEXT', shortLabel: 'Export' });
+  expect(commands.find(command => command.engineComponentKey === 'EXPORT_RECORDS')).toMatchObject({ availabilityType: 'RECORD_SELECTION', shortLabel: 'Export' });
   expect((await request('FindManyCommandMenuItems')).data.commandMenuItems).toHaveLength(commands.length);
+});
+
+it('deletes a custom object that has records', async () => {
+  db.exec('PRAGMA foreign_keys=ON');
+  const { data } = await request('CreateOneObjectMetadataItem', { input: { object: { nameSingular: 'crate', namePlural: 'crates', labelSingular: 'Crate', labelPlural: 'Crates' } } });
+  db.prepare("INSERT INTO custom_records (id,workspace_id,object_key,created_at,updated_at) VALUES ('r1',?,'crate','now','now'),('r2',?,'crate','now','now')").run(workspace, workspace);
+  expect((await request('DeleteOneObjectMetadataItem', { idToDelete: data.createOneObject.id })).status).toBe(200);
+  expect(db.prepare('SELECT 1 FROM custom_records').get()).toBeUndefined();
 });

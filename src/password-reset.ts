@@ -1,4 +1,5 @@
 import type { Env } from "./types";
+import { brandFor, passwordResetEmail } from "./branding";
 
 const encoder = new TextEncoder();
 const RESET_TTL_MS = 30 * 60 * 1000;
@@ -34,7 +35,7 @@ export async function requestPasswordReset(
     return Response.json({ errors: [{ message: "valid email is required" }] }, { status: 400 });
   }
   if (env.OPS_RATE_LIMITER) {
-    const allowed = await env.OPS_RATE_LIMITER.limit({ key: `password-reset:${normalizedEmail}` });
+    const allowed = await env.OPS_RATE_LIMITER.limit({ key: `password-reset:${normalizedEmail}`, failClosed: true });
     if (!allowed.success) {
       return Response.json({ errors: [{ message: "too many password reset requests" }] }, { status: 429 });
     }
@@ -65,11 +66,9 @@ export async function requestPasswordReset(
   const link = resetUrl(request, token);
   try {
     await env.CRM_EMAIL.send({
-      from: { email: env.CRM_EMAIL_FROM, name: "Twenty CRM" },
+      from: { email: env.CRM_EMAIL_FROM, name: brandFor(env).name },
       to: [user.email],
-      subject: "Reset your Twenty CRM password",
-      html: `<p>We received a request to reset your Twenty CRM password.</p><p><a href="${link}">Reset your password</a></p><p>This link expires in 30 minutes. If you did not request it, you can ignore this email.</p>`,
-      text: `Reset your Twenty CRM password: ${link}\n\nThis link expires in 30 minutes. If you did not request it, you can ignore this email.`,
+      ...passwordResetEmail(brandFor(env), link),
     });
   } catch {
     await env.CRM_DB!.prepare("DELETE FROM native_password_resets WHERE id = ? AND used_at IS NULL").bind(id).run();

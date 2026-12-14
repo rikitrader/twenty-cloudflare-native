@@ -17,7 +17,7 @@ jobs:
     steps:
       - name: Preserve the production G3 ledger
         env:
-          PRODUCTION_URL: https://twenty-crm.rikitrader.workers.dev
+          PRODUCTION_URL: https://twenty-crm.example.workers.dev
           CAPTURED_AT: "${{ github.run_started_at }}"
         run: |
           set -eu

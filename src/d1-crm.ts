@@ -1,8 +1,14 @@
+import { ledgeredWrite } from './crm-mutation-ledger';
 import { accessIdentityForRequest, type AccessIdentity } from "./access";
 import type { Env } from "./types";
-import { nativeSessionCookie, nativeSessionExpiresAt } from "./native-auth";
+import { brandFor, memberLocale } from "./branding";
+import { commitKeepingOwner, FINAL_OWNER, ownerChangeError } from "./crm-roles";
+import { crmFileAccess, crmFileLinked, crmFileLinkGuard, fileLinkChanged, fileLinkLive, liveTargetGuard } from "./crm-file-access";
+import { nativeSessionCookie, nativeSessionExpiresAt, nativeSessionToken } from "./native-auth";
+import { inheritHubLink } from "./hub-sso";
 import { crmPermissions } from './crm-records';
-import { isCrmImportType, mapImportRecord, previewImportRecords, writeImportRecord, type ImportMapping } from './crm-import';
+import { isCrmImportType, MAX_LISTED_ERRORS, parseErrorCursor, previewImportRecords, type ImportMapping, readImportErrors } from './crm-import';
+import { importCrmBatch } from './crm-import-batch';
 import { reconcileMigration } from './crm-reconciliation';
 
 type Contact = {
@@ -79,7 +85,16 @@ async function authorizedWorkspace(
 ): Promise<{ actor: AccessIdentity; workspaceId: string; role: string } | Response> {
   const actor = await identity(request, env);
   if (!actor) return json({ error: "unauthorized" }, 401);
-  const workspaceId = request.headers.get("x-workspace-id");
+  const requestedWorkspaceId = request.headers.get("x-workspace-id");
+  if (actor.authenticationType === "native-session" && actor.workspaceId && requestedWorkspaceId && requestedWorkspaceId !== actor.workspaceId) {
+    const staleMembership = await env.CRM_DB!.prepare(
+      "SELECT 1 FROM workspace_members WHERE workspace_id = ? AND identity_subject = ? AND status = 'active' LIMIT 1",
+    ).bind(requestedWorkspaceId, actor.subject).first();
+    if (!staleMembership) return json({ error: "workspace access denied" }, 403);
+  }
+  const workspaceId = actor.authenticationType === "native-session" && actor.workspaceId
+    ? actor.workspaceId
+    : requestedWorkspaceId;
   if (!validId(workspaceId)) return json({ error: "x-workspace-id is required" }, 400);
   if (actor.authenticationType === "api-key") {
     if (actor.workspaceId !== workspaceId || !actor.workspaceRole) return json({ error: "workspace access denied" }, 403);
@@ -128,12 +143,34 @@ async function validateCustomFields(env: Env, workspaceId: string, objectType: s
 
 export async function handleD1Crm(request: Request, env: Env): Promise<Response | null> {
   const url = new URL(request.url);
-  if (!url.pathname.startsWith("/api/crm/") && !url.pathname.startsWith("/api/auth/")) return null;
+  if (!url.pathname.startsWith("/api/crm/") && !url.pathname.startsWith("/api/auth/") && !url.pathname.startsWith('/file/core-picture/')) return null;
   if (!env.CRM_DB) return json({ error: "CRM_DB is not configured" }, 503);
   const correlationId = requestId(request);
   if (request.method !== "GET" && request.method !== "HEAD" && request.method !== "OPTIONS") {
     const origin = request.headers.get("origin");
     if (origin && origin !== url.origin) return json({ error: "cross-origin request denied", requestId: correlationId }, 403);
+  }
+  if (url.pathname === '/api/auth/switch-workspace' && request.method === 'GET') {
+    const actor = await accessIdentityForRequest(request, env);
+    const loginToken = url.searchParams.get('loginToken') ?? '';
+    if (!actor || actor.authenticationType !== 'native-session') return json({ error: 'native session required' }, 401);
+    if (!/^[a-zA-Z0-9_-]{16,128}$/.test(loginToken)) return json({ error: 'invalid workspace login token' }, 400);
+    const now = new Date().toISOString();
+    const target = await env.CRM_DB.prepare("SELECT s.workspace_id as workspaceId FROM native_sessions s JOIN workspace_members m ON m.workspace_id=s.workspace_id AND m.identity_subject=s.identity_subject AND m.status='active' WHERE s.id=? AND s.identity_subject=? AND s.revoked_at IS NULL AND s.expires_at>? LIMIT 1")
+      .bind(loginToken, actor.subject, now).first<{workspaceId:string}>();
+    if (!target) return json({ error: 'workspace login token is invalid or expired' }, 403);
+    return new Response(null, {
+      status: 302,
+      headers: {
+        location: '/objects/people',
+        'cache-control': 'no-store',
+        // Workspace-specific sessions are selectors as well as credentials.
+        // Never move the source row: doing so consumes a selector and makes a
+        // later switch back fail with 403. Browser requests prefer this
+        // server-owned cookie over Apollo's briefly stale bearer token.
+        'set-cookie': nativeSessionCookie(loginToken, env.SESSION_COOKIE_DOMAIN),
+      },
+    });
   }
   if (url.pathname === "/api/auth/provision" && request.method === "POST") {
     const actor = await accessIdentityForRequest(request, env);
@@ -157,11 +194,11 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     if (!member) return json({ error: "workspace access denied" }, 403);
     if (request.method === "GET") {
       const profile = await env.CRM_DB.prepare("SELECT display_name as displayName, locale, notification_preferences_json as notificationPreferencesJson, created_at as createdAt, updated_at as updatedAt FROM voter_profiles WHERE workspace_id = ? AND identity_subject = ?").bind(workspaceId, actor.subject).first<{displayName: string; locale: string; notificationPreferencesJson: string; createdAt: string; updatedAt: string}>();
-      return json({ data: { subject: actor.subject, email: actor.email ?? null, displayName: profile?.displayName ?? actor.email?.split("@")[0] ?? "", locale: profile?.locale === "es-VE" ? "es-ES" : profile?.locale ?? "es-ES", notificationPreferences: JSON.parse(profile?.notificationPreferencesJson ?? "{}"), createdAt: profile?.createdAt ?? null, updatedAt: profile?.updatedAt ?? null } });
+      return json({ data: { subject: actor.subject, email: actor.email ?? null, displayName: profile?.displayName ?? actor.email?.split("@")[0] ?? "", locale: memberLocale(env, null, profile?.locale), notificationPreferences: JSON.parse(profile?.notificationPreferencesJson ?? "{}"), createdAt: profile?.createdAt ?? null, updatedAt: profile?.updatedAt ?? null } });
     }
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     const displayName = typeof body?.displayName === "string" ? body.displayName.trim().slice(0, 120) : "";
-    const locale = body?.locale === "es" || body?.locale === "es-VE" ? "es-ES" : typeof body?.locale === "string" && /^(?:en-US|es-ES|fr-FR|de-DE|it-IT|pt-BR)$/.test(body.locale) ? body.locale : "es-ES";
+    const locale = body?.locale === "es" || body?.locale === "es-VE" ? "es-ES" : typeof body?.locale === "string" && /^(?:en-US|es-ES|fr-FR|de-DE|it-IT|pt-BR)$/.test(body.locale) ? body.locale : brandFor(env).locale;
     const preferences = body?.notificationPreferences && typeof body.notificationPreferences === "object" && !Array.isArray(body.notificationPreferences) ? body.notificationPreferences : {};
     const now = new Date().toISOString();
     await env.CRM_DB.prepare("INSERT INTO voter_profiles (workspace_id, identity_subject, display_name, locale, notification_preferences_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(workspace_id, identity_subject) DO UPDATE SET display_name = excluded.display_name, locale = excluded.locale, notification_preferences_json = excluded.notification_preferences_json, updated_at = excluded.updated_at").bind(workspaceId, actor.subject, displayName, locale, JSON.stringify(preferences), now, now).run();
@@ -173,22 +210,36 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     const actor = await accessIdentityForRequest(request, env);
     if (!actor) return json({ error: "unauthorized" }, 401);
     const hash = await tokenHash(acceptToken); const now = new Date().toISOString();
-    const invitation = await env.CRM_DB.prepare("SELECT id, workspace_id as workspaceId, role, status, expires_at as expiresAt FROM workspace_invitations WHERE token_hash = ? LIMIT 1").bind(hash).first<{id: string; workspaceId: string; role: string; status: string; expiresAt: string}>();
-    if (!invitation || invitation.status !== "pending" || invitation.expiresAt <= now) return json({ error: "invitation is invalid or expired" }, 400);
-    await env.CRM_DB.batch([
-      env.CRM_DB.prepare("INSERT INTO workspace_members (workspace_id, identity_subject, role, status, created_at) VALUES (?, ?, ?, 'active', ?) ON CONFLICT(workspace_id, identity_subject) DO UPDATE SET role = excluded.role, status = 'active'").bind(invitation.workspaceId, actor.subject, invitation.role, now),
-      env.CRM_DB.prepare("UPDATE workspace_invitations SET status = 'accepted', accepted_at = ? WHERE id = ? AND status = 'pending'").bind(now, invitation.id),
-    ]);
+    // The invitation belongs to the mailbox it was sent to. Holding the link is not enough.
+    const email = actor.email?.trim() ?? "";
+    const invitation = email ? await env.CRM_DB.prepare("SELECT id, workspace_id as workspaceId, role FROM workspace_invitations WHERE token_hash = ? AND email = ? COLLATE NOCASE AND status = 'pending' AND expires_at > ? LIMIT 1").bind(hash, email, now).first<{id: string; workspaceId: string; role: string}>() : null;
+    if (!invitation) return json({ error: "invitation is invalid or expired" }, 400);
+    const member = await env.CRM_DB.prepare("SELECT status FROM workspace_members WHERE workspace_id = ? AND identity_subject = ?").bind(invitation.workspaceId, actor.subject).first<{status: string}>();
+    if (member && member.status !== "active") return json({ error: "this membership is suspended; ask an administrator to reactivate it" }, 403);
+    try {
+      await env.CRM_DB.batch([
+        // Re-check inside the transaction: a claim that lost a race, or a suspension that
+        // arrived meanwhile, aborts the whole batch before any membership changes.
+        env.CRM_DB.prepare("SELECT CASE WHEN EXISTS (SELECT 1 FROM workspace_invitations WHERE id = ? AND email = ? COLLATE NOCASE AND status = 'pending' AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')) AND NOT EXISTS (SELECT 1 FROM workspace_members WHERE workspace_id = ? AND identity_subject = ? AND status != 'active') THEN 1 ELSE json('invitation-unavailable') END").bind(invitation.id, email, invitation.workspaceId, actor.subject),
+        // Accepting never takes ownership away from an owner.
+        env.CRM_DB.prepare("INSERT INTO workspace_members (workspace_id, identity_subject, role, status, created_at) VALUES (?, ?, ?, 'active', ?) ON CONFLICT(workspace_id, identity_subject) DO UPDATE SET role = excluded.role WHERE workspace_members.role != 'owner'").bind(invitation.workspaceId, actor.subject, invitation.role, now),
+        env.CRM_DB.prepare("UPDATE workspace_invitations SET status = 'accepted', accepted_at = ? WHERE id = ? AND status = 'pending'").bind(now, invitation.id),
+      ]);
+    } catch (error) {
+      if (!/malformed JSON/i.test(String(error))) throw error;
+      return json({ error: "invitation is no longer available" }, 409);
+    }
+    const accepted = await env.CRM_DB.prepare("SELECT role FROM workspace_members WHERE workspace_id = ? AND identity_subject = ?").bind(invitation.workspaceId, actor.subject).first<{role: string}>();
     await audit(env, invitation.workspaceId, actor.subject, correlationId, "accept", "workspace_invitation", invitation.id);
-    return json({ data: { workspaceId: invitation.workspaceId, role: invitation.role, status: "active" } });
+    return json({ data: { workspaceId: invitation.workspaceId, role: accepted?.role ?? invitation.role, status: "active" } });
   }
   const directUploadId = url.pathname.match(/^\/api\/crm\/file-uploads\/([a-zA-Z0-9_-]{1,128})$/)?.[1];
   if (directUploadId && request.method === 'PUT') {
     const token = url.searchParams.get('token') ?? '';
     if (token.length < 40 || token.length > 160) return json({ error: 'invalid upload token' }, 401);
     const hash = await tokenHash(token); const now = new Date().toISOString();
-    const upload = await env.CRM_DB.prepare("SELECT id,workspace_id as workspaceId,filename,content_type as contentType,expected_bytes as expectedBytes,object_key as objectKey,status,expires_at as expiresAt FROM pending_file_uploads WHERE id = ? AND token_hash = ?")
-      .bind(directUploadId, hash).first<{id:string;workspaceId:string;filename:string;contentType:string;expectedBytes:number;objectKey:string;status:string;expiresAt:string}>();
+    const upload = await env.CRM_DB.prepare("SELECT id,workspace_id as workspaceId,filename,content_type as contentType,expected_bytes as expectedBytes,object_key as objectKey,status,expires_at as expiresAt,uploaded_by as uploadedBy FROM pending_file_uploads WHERE id = ? AND token_hash = ?")
+      .bind(directUploadId, hash).first<{id:string;workspaceId:string;filename:string;contentType:string;expectedBytes:number;objectKey:string;status:string;expiresAt:string;uploadedBy:string|null}>();
     if (!upload || upload.status !== 'pending' || upload.expiresAt <= now) return json({ error: 'upload target is invalid, expired, or already used' }, 410);
     const declared = Number(request.headers.get('content-length') ?? -1);
     const requestType = (request.headers.get('content-type') ?? '').split(';')[0].trim();
@@ -203,7 +254,7 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
         return json({ error: 'uploaded size does not match requested size' }, 400);
       }
       await env.CRM_DB.batch([
-        env.CRM_DB.prepare('INSERT INTO crm_files (id,workspace_id,object_key,filename,content_type,bytes,created_at) VALUES (?,?,?,?,?,?,?)').bind(upload.id, upload.workspaceId, upload.objectKey, upload.filename, upload.contentType, object.size, now),
+        env.CRM_DB.prepare('INSERT INTO crm_files (id,workspace_id,object_key,filename,content_type,bytes,created_at,uploaded_by) VALUES (?,?,?,?,?,?,?,?)').bind(upload.id, upload.workspaceId, upload.objectKey, upload.filename, upload.contentType, object.size, now, upload.uploadedBy),
         env.CRM_DB.prepare("UPDATE pending_file_uploads SET status = 'uploaded', uploaded_at = ? WHERE id = ? AND status = 'uploading'").bind(now, upload.id),
       ]);
       return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
@@ -223,7 +274,7 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
   // The legacy REST surface predates field and row-level role policies. Until
   // each endpoint can project and filter through the shared record compiler,
   // custom roles fail closed here and use the permission-aware GraphQL API.
-  if (auth.role.startsWith('custom:') && url.pathname.startsWith('/api/crm/')) {
+  if (auth.role.startsWith('custom:') && url.pathname.startsWith('/api/crm/') && !(request.method === 'GET' && /^\/api\/crm\/files\/[^/]+$/.test(url.pathname))) {
     return json({ error: 'This REST route is unavailable for custom roles; use the permission-aware GraphQL API' }, 403);
   }
   const restObject = url.pathname.startsWith('/api/crm/contacts') ? 'person'
@@ -270,7 +321,13 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     const status = body?.status === "active" || body?.status === "suspended" ? body.status : null;
     if (!role && !status) return json({ error: "role or status is required" }, 400);
     if (subject === auth.actor.subject && (role === "member" || status === "suspended")) return json({ error: "cannot remove your own administrative access" }, 400);
-    const result = await env.CRM_DB.prepare("UPDATE workspace_members SET role = COALESCE(?, role), status = COALESCE(?, status) WHERE workspace_id = ? AND identity_subject = ?").bind(role, status, workspaceId, subject).run();
+    if (role === "owner" && auth.role !== "owner") return json({ error: "owner access required to transfer ownership" }, 403);
+    const keepsOwnership = (role === null || role === "owner") && status !== "suspended";
+    const ownerBlock = await ownerChangeError(env.CRM_DB, workspaceId, auth.role, subject, keepsOwnership);
+    if (ownerBlock) return json({ error: ownerBlock.message, code: ownerBlock.code }, ownerBlock.status);
+    const update = env.CRM_DB.prepare("UPDATE workspace_members SET role = COALESCE(?, role), status = COALESCE(?, status) WHERE workspace_id = ? AND identity_subject = ?").bind(role, status, workspaceId, subject);
+    const result = keepsOwnership ? await update.run() : (await commitKeepingOwner(env.CRM_DB, workspaceId, subject, [update]))?.[0];
+    if (!result) return json({ error: FINAL_OWNER.message, code: FINAL_OWNER.code }, FINAL_OWNER.status);
     if (!result.meta.changes) return json({ error: "member not found" }, 404);
     await audit(env, workspaceId, auth.actor.subject, correlationId, "update", "workspace_member", subject, { role, status });
     return json({ data: { subject, role, status } });
@@ -283,7 +340,7 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
   const outboxEventId = url.pathname.match(/^\/api\/crm\/outbox\/([a-zA-Z0-9-]{20,128})\/replay$/)?.[1];
   if (outboxEventId && request.method === "POST") {
     if (auth.role !== "owner" && auth.role !== "admin") return json({ error: "admin access required" }, 403);
-    const result = await env.CRM_DB.prepare("UPDATE crm_event_outbox SET status = 'pending', last_error = NULL, updated_at = ? WHERE event_id = ? AND workspace_id = ? AND status IN ('failed', 'queued')").bind(new Date().toISOString(), outboxEventId, workspaceId).run();
+    const result = await env.CRM_DB.prepare("UPDATE crm_event_outbox SET status = 'pending', attempts = 0, last_error = NULL, updated_at = ? WHERE event_id = ? AND workspace_id = ? AND status IN ('failed', 'queued')").bind(new Date().toISOString(), outboxEventId, workspaceId).run();
     if (!result.meta.changes) return json({ error: "event not found or not replayable" }, 404);
     await audit(env, workspaceId, auth.actor.subject, correlationId, "replay", "crm_event", outboxEventId);
     return json({ data: { eventId: outboxEventId, status: "pending" } });
@@ -307,8 +364,8 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
   const companyIdPath = url.pathname.match(/^\/api\/crm\/companies\/([a-zA-Z0-9_-]{1,128})$/)?.[1];
   if (companyIdPath && (request.method === "PUT" || request.method === "DELETE")) {
     if (request.method === "DELETE") {
-      const result = await env.CRM_DB.prepare("DELETE FROM companies WHERE id = ? AND workspace_id = ?").bind(companyIdPath, workspaceId).run();
-      return result.meta.changes ? json({ deleted: true }) : json({ error: "not found" }, 404);
+      const changed = await ledgeredWrite(env, { workspaceId, actor: auth.actor.subject, action: "destroyed", objectType: "company", objectId: companyIdPath, target: { sql: "companies WHERE id = ? AND workspace_id = ?", params: [companyIdPath, workspaceId] } }, env.CRM_DB.prepare("DELETE FROM companies WHERE id = ? AND workspace_id = ?").bind(companyIdPath, workspaceId));
+      return changed ? json({ deleted: true }) : json({ error: "not found" }, 404);
     }
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     const name = typeof body?.name === "string" ? body.name.trim() : "";
@@ -318,14 +375,14 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     const ownerSubject = await validOwner(env, workspaceId, body?.ownerSubject);
     if (body?.ownerSubject != null && body.ownerSubject !== "" && !ownerSubject) return json({ error: "owner must be an active workspace member" }, 400);
     const now = new Date().toISOString();
-    const result = await env.CRM_DB.prepare("UPDATE companies SET name = ?, domain = ?, custom_fields_json = ?, updated_at = ? WHERE id = ? AND workspace_id = ?").bind(name, typeof body?.domain === "string" ? body.domain.slice(0, 254) : null, JSON.stringify(customFields), now, companyIdPath, workspaceId).run();
-    return result.meta.changes ? json({ data: { id: companyIdPath, workspaceId, name, customFields, updatedAt: now } }) : json({ error: "not found" }, 404);
+    const changed = await ledgeredWrite(env, { workspaceId, actor: auth.actor.subject, action: "updated", objectType: "company", objectId: companyIdPath, target: { sql: "companies WHERE id = ? AND workspace_id = ?", params: [companyIdPath, workspaceId] } }, env.CRM_DB.prepare("UPDATE companies SET name = ?, domain = ?, custom_fields_json = ?, updated_at = ? WHERE id = ? AND workspace_id = ?").bind(name, typeof body?.domain === "string" ? body.domain.slice(0, 254) : null, JSON.stringify(customFields), now, companyIdPath, workspaceId));
+    return changed ? json({ data: { id: companyIdPath, workspaceId, name, customFields, updatedAt: now } }) : json({ error: "not found" }, 404);
   }
   const opportunityIdPath = url.pathname.match(/^\/api\/crm\/opportunities\/([a-zA-Z0-9_-]{1,128})$/)?.[1];
   if (opportunityIdPath && (request.method === "PUT" || request.method === "DELETE")) {
     if (request.method === "DELETE") {
-      const result = await env.CRM_DB.prepare("DELETE FROM opportunities WHERE id = ? AND workspace_id = ?").bind(opportunityIdPath, workspaceId).run();
-      return result.meta.changes ? json({ deleted: true }) : json({ error: "not found" }, 404);
+      const changed = await ledgeredWrite(env, { workspaceId, actor: auth.actor.subject, action: "destroyed", objectType: "opportunity", objectId: opportunityIdPath, target: { sql: "opportunities WHERE id = ? AND workspace_id = ?", params: [opportunityIdPath, workspaceId] } }, env.CRM_DB.prepare("DELETE FROM opportunities WHERE id = ? AND workspace_id = ?").bind(opportunityIdPath, workspaceId));
+      return changed ? json({ deleted: true }) : json({ error: "not found" }, 404);
     }
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     const name = typeof body?.name === "string" ? body.name.trim() : ""; const stage = typeof body?.stage === "string" ? body.stage.trim() : "prospecting";
@@ -333,34 +390,34 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     const customFields = await validateCustomFields(env, workspaceId, "opportunity", body?.customFields);
     if (!customFields) return json({ error: "invalid custom fields" }, 400);
     const now = new Date().toISOString();
-    const result = await env.CRM_DB.prepare("UPDATE opportunities SET name = ?, amount_cents = ?, stage = ?, custom_fields_json = ?, updated_at = ? WHERE id = ? AND workspace_id = ?").bind(name, Number.isSafeInteger(body?.amountCents) ? body?.amountCents : null, stage, JSON.stringify(customFields), now, opportunityIdPath, workspaceId).run();
-    return result.meta.changes ? json({ data: { id: opportunityIdPath, workspaceId, name, stage, customFields, updatedAt: now } }) : json({ error: "not found" }, 404);
+    const changed = await ledgeredWrite(env, { workspaceId, actor: auth.actor.subject, action: "updated", objectType: "opportunity", objectId: opportunityIdPath, target: { sql: "opportunities WHERE id = ? AND workspace_id = ?", params: [opportunityIdPath, workspaceId] } }, env.CRM_DB.prepare("UPDATE opportunities SET name = ?, amount_cents = ?, stage = ?, custom_fields_json = ?, updated_at = ? WHERE id = ? AND workspace_id = ?").bind(name, Number.isSafeInteger(body?.amountCents) ? body?.amountCents : null, stage, JSON.stringify(customFields), now, opportunityIdPath, workspaceId));
+    return changed ? json({ data: { id: opportunityIdPath, workspaceId, name, stage, customFields, updatedAt: now } }) : json({ error: "not found" }, 404);
   }
   const pipelineId = url.pathname.match(/^\/api\/crm\/pipelines\/([a-zA-Z0-9_-]{1,128})$/)?.[1];
   if (pipelineId && (request.method === "PUT" || request.method === "DELETE")) {
     if (request.method === "DELETE") {
-      const result = await env.CRM_DB.prepare("DELETE FROM pipelines WHERE id = ? AND workspace_id = ?").bind(pipelineId, workspaceId).run();
-      return result.meta.changes ? json({ deleted: true }) : json({ error: "not found" }, 404);
+      const changed = await ledgeredWrite(env, { workspaceId, actor: auth.actor.subject, action: "destroyed", objectType: "pipeline", objectId: pipelineId, target: { sql: "pipelines WHERE id = ? AND workspace_id = ?", params: [pipelineId, workspaceId] } }, env.CRM_DB.prepare("DELETE FROM pipelines WHERE id = ? AND workspace_id = ?").bind(pipelineId, workspaceId));
+      return changed ? json({ deleted: true }) : json({ error: "not found" }, 404);
     }
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     const name = typeof body?.name === "string" ? body.name.trim() : "";
     if (!name || name.length > 120) return json({ error: "invalid pipeline" }, 400);
-    const result = await env.CRM_DB.prepare("UPDATE pipelines SET name = ? WHERE id = ? AND workspace_id = ?").bind(name, pipelineId, workspaceId).run();
-    return result.meta.changes ? json({ data: { id: pipelineId, workspaceId, name } }) : json({ error: "not found" }, 404);
+    const changed = await ledgeredWrite(env, { workspaceId, actor: auth.actor.subject, action: "updated", objectType: "pipeline", objectId: pipelineId, target: { sql: "pipelines WHERE id = ? AND workspace_id = ?", params: [pipelineId, workspaceId] } }, env.CRM_DB.prepare("UPDATE pipelines SET name = ? WHERE id = ? AND workspace_id = ?").bind(name, pipelineId, workspaceId));
+    return changed ? json({ data: { id: pipelineId, workspaceId, name } }) : json({ error: "not found" }, 404);
   }
   const activityId = url.pathname.match(/^\/api\/crm\/activities\/([a-zA-Z0-9_-]{1,128})$/)?.[1];
   if (activityId && (request.method === "PUT" || request.method === "DELETE")) {
     if (request.method === "DELETE") {
-      const result = await env.CRM_DB.prepare("DELETE FROM activities WHERE id = ? AND workspace_id = ?").bind(activityId, workspaceId).run();
-      return result.meta.changes ? json({ deleted: true }) : json({ error: "not found" }, 404);
+      const changed = await ledgeredWrite(env, { workspaceId, actor: auth.actor.subject, action: "destroyed", objectType: "activity", objectId: activityId, target: { sql: "activities WHERE id = ? AND workspace_id = ?", params: [activityId, workspaceId] } }, env.CRM_DB.prepare("DELETE FROM activities WHERE id = ? AND workspace_id = ?").bind(activityId, workspaceId));
+      return changed ? json({ deleted: true }) : json({ error: "not found" }, 404);
     }
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     const title = typeof body?.title === "string" ? body.title.trim() : "";
     const completedAt = body?.completedAt == null ? null : typeof body.completedAt === "string" ? body.completedAt : "invalid";
     if (!title || title.length > 240 || completedAt === "invalid") return json({ error: "invalid activity" }, 400);
     const now = new Date().toISOString();
-    const result = await env.CRM_DB.prepare("UPDATE activities SET title = ?, body = ?, due_at = ?, completed_at = ?, updated_at = ? WHERE id = ? AND workspace_id = ?").bind(title, typeof body?.body === "string" ? body.body.slice(0, 10000) : null, typeof body?.dueAt === "string" ? body.dueAt : null, completedAt, now, activityId, workspaceId).run();
-    return result.meta.changes ? json({ data: { id: activityId, workspaceId, title, completedAt, updatedAt: now } }) : json({ error: "not found" }, 404);
+    const changed = await ledgeredWrite(env, { workspaceId, actor: auth.actor.subject, action: "updated", objectType: "activity", objectId: activityId, target: { sql: "activities WHERE id = ? AND workspace_id = ?", params: [activityId, workspaceId] } }, env.CRM_DB.prepare("UPDATE activities SET title = ?, body = ?, due_at = ?, completed_at = ?, updated_at = ? WHERE id = ? AND workspace_id = ?").bind(title, typeof body?.body === "string" ? body.body.slice(0, 10000) : null, typeof body?.dueAt === "string" ? body.dueAt : null, completedAt, now, activityId, workspaceId));
+    return changed ? json({ data: { id: activityId, workspaceId, title, completedAt, updatedAt: now } }) : json({ error: "not found" }, 404);
   }
   if (url.pathname === "/api/crm/export" && request.method === "POST") {
     if (auth.role !== "owner" && auth.role !== "admin") return json({ error: "admin access required" }, 403);
@@ -368,11 +425,9 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     const requested = typeof body.objectType === "string" ? body.objectType : "all";
     if (!/^(all|contact|company|pipeline|opportunity|activity|task|taskTarget|note|noteTarget|attachment|file|fileLink|relationship|customObject|customField|customRecord|view)$/.test(requested)) return json({ error: "invalid objectType" }, 400);
     if (!env.CRM_EXPORT_WF) return json({ error: "CRM_EXPORT_WF is not configured" }, 503);
-    const id = crypto.randomUUID();
-    const instance = await env.CRM_EXPORT_WF.create({ params: { workspaceId, objectType: requested, exportId: id } });
-    const now = new Date().toISOString();
-    await env.CRM_DB.prepare("INSERT INTO crm_exports (id, workspace_id, workflow_id, object_type, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'queued', ?, ?)").bind(id, workspaceId, instance.id, requested, now, now).run();
-    return json({ data: { id, workflowId: instance.id, objectType: requested, status: "queued" } }, 202);
+    const id = crypto.randomUUID(),workflowId=`crm-export-${id}`,now = new Date().toISOString();
+    await env.CRM_DB.prepare("INSERT INTO crm_exports (id, workspace_id, workflow_id, object_type, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'queued', ?, ?)").bind(id, workspaceId, workflowId, requested, now, now).run();
+    try{const instance = await env.CRM_EXPORT_WF.create({id:workflowId,params: { workspaceId, objectType: requested, exportId: id } });return json({ data: { id, workflowId: instance.id, objectType: requested, status: "queued" } }, 202);}catch(error){await env.CRM_DB.prepare("UPDATE crm_exports SET status='failed',error=?,updated_at=? WHERE id=? AND workspace_id=? AND status='queued'").bind(String(error).slice(0,500),new Date().toISOString(),id,workspaceId).run();return json({error:'export workflow could not be started',id},503);}
   }
   const exportIdPath = url.pathname.match(/^\/api\/crm\/exports\/([a-zA-Z0-9_-]{1,128})$/)?.[1];
   if (exportIdPath && request.method === "GET") {
@@ -384,7 +439,7 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     if(auth.role!=="owner"&&auth.role!=="admin")return json({error:'admin access required'},403);
     const [,id,action]=exportAction;const row=await env.CRM_DB.prepare('SELECT * FROM crm_exports WHERE id=? AND workspace_id=?').bind(id,workspaceId).first<Record<string,any>>();if(!row)return json({error:'export not found'},404);
     if(action==='cancel'&&request.method==='POST'){const now=new Date().toISOString();const changed=await env.CRM_DB.prepare("UPDATE crm_exports SET status='cancelled',cancelled_at=?,updated_at=? WHERE id=? AND workspace_id=? AND status IN ('queued','running')").bind(now,now,id,workspaceId).run();if(Number(changed.meta?.changes??0)!==1)return json({error:'only queued or running exports can be cancelled'},409);return json({data:{id,status:'cancelled'}});}
-    if(action==='resume'&&request.method==='POST'){if(!env.CRM_EXPORT_WF)return json({error:'CRM_EXPORT_WF is not configured'},503);if(!['failed','cancelled'].includes(String(row.status)))return json({error:'only failed or cancelled exports can resume'},409);const instance=await env.CRM_EXPORT_WF.create({params:{workspaceId,objectType:String(row.object_type),exportId:id}});const now=new Date().toISOString();await env.CRM_DB.prepare("UPDATE crm_exports SET workflow_id=?,status='queued',error=NULL,cancelled_at=NULL,updated_at=? WHERE id=? AND workspace_id=?").bind(instance.id,now,id,workspaceId).run();return json({data:{id,workflowId:instance.id,status:'queued'}},202);}
+    if(action==='resume'&&request.method==='POST'){if(!env.CRM_EXPORT_WF)return json({error:'CRM_EXPORT_WF is not configured'},503);if(!['failed','cancelled'].includes(String(row.status)))return json({error:'only failed or cancelled exports can resume'},409);const workflowId=`crm-export-${id}-${crypto.randomUUID()}`,now=new Date().toISOString();await env.CRM_DB.prepare("UPDATE crm_exports SET workflow_id=?,status='queued',error=NULL,cancelled_at=NULL,updated_at=? WHERE id=? AND workspace_id=?").bind(workflowId,now,id,workspaceId).run();try{const instance=await env.CRM_EXPORT_WF.create({id:workflowId,params:{workspaceId,objectType:String(row.object_type),exportId:id}});return json({data:{id,workflowId:instance.id,status:'queued'}},202);}catch(error){await env.CRM_DB.prepare("UPDATE crm_exports SET status='failed',error=?,updated_at=? WHERE id=? AND workspace_id=?").bind(String(error).slice(0,500),new Date().toISOString(),id,workspaceId).run();return json({error:'export workflow could not be resumed'},503);}}
     if(action==='download'&&request.method==='GET'){if(row.status!=='complete'||!row.object_key)return json({error:'export is not ready'},409);const object=await env.STORAGE.get(String(row.object_key));if(!object)return json({error:'export object missing'},410);const ndjson=String(row.object_key).endsWith('.ndjson');return new Response(object.body,{headers:{'content-type':ndjson?'application/x-ndjson':'application/json','content-disposition':`attachment; filename="twenty-export-${id}.${ndjson?'ndjson':'json'}"`,'cache-control':'private, no-store'}});}
     return json({error:'method not allowed'},405);
   }
@@ -397,8 +452,8 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     const declared=Number(request.headers.get('content-length')??-1);if(declared===0||declared>250*1024*1024)return json({error:'import must be between 1 byte and 250 MiB'},413);if(!request.body)return json({error:'import body required'},400);
     const id=crypto.randomUUID(),key=`imports/${workspaceId}/${id}/source.ndjson`,now=new Date().toISOString();
     const stored=await env.STORAGE.put(key,request.body,{httpMetadata:{contentType:'application/x-ndjson'},customMetadata:{workspaceId,importId:id,objectType}});if(stored.size<1||stored.size>250*1024*1024){await env.STORAGE.delete(key);return json({error:'import must be between 1 byte and 250 MiB'},413);}
-    await env.CRM_DB.prepare("INSERT INTO migration_runs (id,workspace_id,status,cursor,processed,failed,total,mapping_json,object_key,object_type,bytes,source_etag,created_at,updated_at) VALUES (?,?,'pending','0',0,0,NULL,?,?,?,?,?,?,?)").bind(id,workspaceId,JSON.stringify(mapping),key,objectType,stored.size,stored.etag,now,now).run();
-    try{const instance=await env.CRM_IMPORT_WF.create({params:{workspaceId,importId:id}});await env.CRM_DB.prepare('UPDATE migration_runs SET workflow_id=?,updated_at=? WHERE id=? AND workspace_id=?').bind(instance.id,new Date().toISOString(),id,workspaceId).run();return json({data:{id,workflowId:instance.id,status:'pending',objectType,bytes:stored.size}},202);}catch(error){await env.CRM_DB.prepare("UPDATE migration_runs SET status='failed',error=?,updated_at=? WHERE id=? AND workspace_id=?").bind(String(error).slice(0,500),new Date().toISOString(),id,workspaceId).run();return json({error:'import workflow could not be started',id},503);}
+    const workflowId=`crm-import-${id}`;await env.CRM_DB.prepare("INSERT INTO migration_runs (id,workspace_id,status,cursor,processed,failed,total,mapping_json,object_key,object_type,bytes,source_etag,workflow_id,created_at,updated_at) VALUES (?,?,'pending','0',0,0,NULL,?,?,?,?,?,?,?,?)").bind(id,workspaceId,JSON.stringify(mapping),key,objectType,stored.size,stored.etag,workflowId,now,now).run();
+    try{const instance=await env.CRM_IMPORT_WF.create({id:workflowId,params:{workspaceId,importId:id}});return json({data:{id,workflowId:instance.id,status:'pending',objectType,bytes:stored.size}},202);}catch(error){await env.CRM_DB.prepare("UPDATE migration_runs SET status='failed',error=?,updated_at=? WHERE id=? AND workspace_id=?").bind(String(error).slice(0,500),new Date().toISOString(),id,workspaceId).run();return json({error:'import workflow could not be started',id},503);}
   }
   if(url.pathname==='/api/crm/imports/preview'&&request.method==='POST'){
     if(auth.role!=='owner'&&auth.role!=='admin')return json({error:'admin access required'},403);
@@ -417,22 +472,8 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     const objectType = typeof body?.objectType === "string" ? body.objectType : "";
     const records = Array.isArray(body?.records) ? body.records : [];
     if (!isCrmImportType(objectType) || records.length > 100 || records.some((record) => !record || typeof record !== "object" || Array.isArray(record))) return json({ error: "invalid import batch" }, 400);
-    const now = new Date().toISOString(); const runId = validId(typeof body?.runId === "string" ? body.runId : null) ? String(body?.runId) : crypto.randomUUID();
-    const cursor = typeof body?.cursor === "string" ? body.cursor.slice(0, 256) : null;
-    const existingRun=await env.CRM_DB.prepare('SELECT status FROM migration_runs WHERE id=? AND workspace_id=?').bind(runId,workspaceId).first<{status:string}>();if(existingRun?.status==='cancelled'&&body?.resume!==true)return json({error:'import is cancelled; resume it explicitly'},409);
-    const mapping=body?.mapping&&typeof body.mapping==='object'&&!Array.isArray(body.mapping)?body.mapping:{};const total=Number.isInteger(body?.total)&&Number(body?.total)>=0?Number(body?.total):null;
-    await env.CRM_DB.prepare("INSERT INTO migration_runs (id, workspace_id, status, cursor, processed, failed,total,mapping_json, created_at, updated_at) VALUES (?, ?, 'running', ?, 0, 0,?,?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = 'running', cursor = excluded.cursor,total=COALESCE(excluded.total,migration_runs.total),mapping_json=excluded.mapping_json,cancelled_at=NULL, updated_at = excluded.updated_at").bind(runId, workspaceId, cursor,total,JSON.stringify(mapping), now, now).run();
-    let processed = 0,failed=0;const errors:{index:number;message:string}[]=[];
-    for (const [recordIndex,raw] of (records as Record<string, unknown>[]).entries()) {
-      try {
-        await writeImportRecord(env,workspaceId,objectType,mapImportRecord(objectType,raw,mapping as ImportMapping),now);
-        processed++;
-      } catch(error) {failed++;errors.push({index:recordIndex,message:error instanceof Error?error.message.slice(0,200):'record failed'});}
-    }
-    const done = body?.done === true;
-    let errorKey:string|null=null;if(errors.length){errorKey=`imports/${workspaceId}/${runId}/errors-${Date.now()}.json`;await env.STORAGE.put(errorKey,JSON.stringify({runId,cursor,errors}),{httpMetadata:{contentType:'application/json'},customMetadata:{workspaceId,runId}});}
-    await env.CRM_DB.prepare("UPDATE migration_runs SET status = ?, cursor = ?, processed = processed + ?,failed=failed+?,error_object_key=COALESCE(?,error_object_key), updated_at = ? WHERE id = ? AND workspace_id = ? AND status!='cancelled'").bind(done ? "completed" : "running", cursor, processed,failed,errorKey, now, runId, workspaceId).run();
-    return json({ data: { runId, status: done ? "completed" : "running", processed,failed, cursor,errorObjectKey:errorKey } });
+    if(body?.batchId!=null&&(typeof body.batchId!=='string'||!/^[\w:.-]{1,128}$/.test(body.batchId)))return json({error:'invalid batchId'},400);
+    return importCrmBatch(env,workspaceId,{runId:validId(typeof body?.runId==='string'?body.runId:null)?String(body?.runId):null,batchId:body?.batchId as string|undefined??null,objectType,records:records as Record<string,unknown>[],mapping:body?.mapping&&typeof body.mapping==='object'&&!Array.isArray(body.mapping)?body.mapping as ImportMapping:{},cursor:typeof body?.cursor==='string'?body.cursor.slice(0,256):null,total:Number.isInteger(body?.total)&&Number(body?.total)>=0?Number(body?.total):null,done:body?.done===true,resume:body?.resume===true});
   }
   const importStatusId = url.pathname.match(/^\/api\/crm\/import\/([a-zA-Z0-9_-]{1,128})$/)?.[1];
   if (importStatusId && request.method === "GET") {
@@ -440,8 +481,9 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     return run ? json({ data: run }) : json({ error: "migration run not found" }, 404);
   }
   const importAction=url.pathname.match(/^\/api\/crm\/import\/([a-zA-Z0-9_-]{1,128})\/(cancel|resume|errors)$/);
-  if(importAction){if(auth.role!=="owner"&&auth.role!=="admin")return json({error:'admin access required'},403);const[,id,action]=importAction;const row=await env.CRM_DB.prepare('SELECT * FROM migration_runs WHERE id=? AND workspace_id=?').bind(id,workspaceId).first<Record<string,any>>();if(!row)return json({error:'migration run not found'},404);if(action==='cancel'&&request.method==='POST'){const now=new Date().toISOString();await env.CRM_DB.prepare("UPDATE migration_runs SET status='cancelled',cancelled_at=?,updated_at=? WHERE id=? AND workspace_id=? AND status IN ('pending','running')").bind(now,now,id,workspaceId).run();return json({data:{id,status:'cancelled',cursor:row.cursor}});}if(action==='resume'&&request.method==='POST'){if(!['cancelled','failed'].includes(String(row.status)))return json({error:'only cancelled or failed imports can resume'},409);if(row.object_key){if(!env.CRM_IMPORT_WF)return json({error:'CRM_IMPORT_WF is not configured'},503);const now=new Date().toISOString();await env.CRM_DB.prepare("UPDATE migration_runs SET status='pending',cancelled_at=NULL,error=NULL,updated_at=? WHERE id=? AND workspace_id=?").bind(now,id,workspaceId).run();try{const instance=await env.CRM_IMPORT_WF.create({params:{workspaceId,importId:id}});await env.CRM_DB.prepare('UPDATE migration_runs SET workflow_id=?,updated_at=? WHERE id=? AND workspace_id=?').bind(instance.id,new Date().toISOString(),id,workspaceId).run();return json({data:{id,workflowId:instance.id,status:'pending',cursor:row.cursor}},202);}catch(error){await env.CRM_DB.prepare("UPDATE migration_runs SET status='failed',error=?,updated_at=? WHERE id=? AND workspace_id=?").bind(String(error).slice(0,500),new Date().toISOString(),id,workspaceId).run();return json({error:'import workflow could not be resumed'},503);}}await env.CRM_DB.prepare("UPDATE migration_runs SET status='pending',cancelled_at=NULL,error=NULL,updated_at=? WHERE id=? AND workspace_id=?").bind(new Date().toISOString(),id,workspaceId).run();return json({data:{id,status:'pending',cursor:row.cursor}});}if(action==='errors'&&request.method==='GET'){if(!row.error_object_key)return json({error:'no error artifact'},404);const object=await env.STORAGE.get(String(row.error_object_key));if(!object)return json({error:'error artifact missing'},410);return new Response(object.body,{headers:{'content-type':'application/json','content-disposition':`attachment; filename="import-errors-${id}.json"`,'cache-control':'private, no-store'}});}return json({error:'method not allowed'},405);}
-  const fileMatch = url.pathname.match(/^\/api\/crm\/files(?:\/([a-zA-Z0-9_-]{1,128}))?$/);
+    if(importAction){if(auth.role!=="owner"&&auth.role!=="admin")return json({error:'admin access required'},403);const[,id,action]=importAction;const row=await env.CRM_DB.prepare('SELECT * FROM migration_runs WHERE id=? AND workspace_id=?').bind(id,workspaceId).first<Record<string,any>>();if(!row)return json({error:'migration run not found'},404);if(action==='cancel'&&request.method==='POST'){const now=new Date().toISOString();await env.CRM_DB.prepare("UPDATE migration_runs SET status='cancelled',cancelled_at=?,updated_at=? WHERE id=? AND workspace_id=? AND status IN ('pending','running')").bind(now,now,id,workspaceId).run();return json({data:{id,status:'cancelled',cursor:row.cursor}});}if(action==='resume'&&request.method==='POST'){if(!['cancelled','failed'].includes(String(row.status)))return json({error:'only cancelled or failed imports can resume'},409);if(row.object_key){if(!env.CRM_IMPORT_WF)return json({error:'CRM_IMPORT_WF is not configured'},503);const now=new Date().toISOString(),workflowId=`crm-import-${id}-${crypto.randomUUID()}`;await env.CRM_DB.prepare("UPDATE migration_runs SET workflow_id=?,status='pending',cancelled_at=NULL,error=NULL,updated_at=? WHERE id=? AND workspace_id=?").bind(workflowId,now,id,workspaceId).run();try{const instance=await env.CRM_IMPORT_WF.create({id:workflowId,params:{workspaceId,importId:id}});return json({data:{id,workflowId:instance.id,status:'pending',cursor:row.cursor}},202);}catch(error){await env.CRM_DB.prepare("UPDATE migration_runs SET status='failed',error=?,updated_at=? WHERE id=? AND workspace_id=?").bind(String(error).slice(0,500),new Date().toISOString(),id,workspaceId).run();return json({error:'import workflow could not be resumed'},503);}}await env.CRM_DB.prepare("UPDATE migration_runs SET status='pending',cancelled_at=NULL,error=NULL,updated_at=? WHERE id=? AND workspace_id=?").bind(new Date().toISOString(),id,workspaceId).run();return json({data:{id,status:'pending',cursor:row.cursor}});}if(action==='errors'&&request.method==='GET'){if(row.artifacts_cleaned_at)return json({error:'no error artifact'},404);const after=url.searchParams.get('cursor'),cursor=after===null?null:parseErrorCursor(after),limit=Number(url.searchParams.get('limit')??MAX_LISTED_ERRORS);if(after!==null&&!cursor)return json({error:'invalid cursor'},400);if(!Number.isInteger(limit)||limit<1||limit>MAX_LISTED_ERRORS)return json({error:`limit must be 1 to ${MAX_LISTED_ERRORS}`},400);const errors=await readImportErrors(env,workspaceId,id,{cursor,limit});if(!errors)return row.error_object_key?json({error:'error artifact missing'},410):json({error:'no error artifact'},404);/* The run was read first: while it can still add errors, the last page is not the end. */const runStatus=String(row.status);return new Response(JSON.stringify({...errors,runStatus,complete:!errors.truncated&&!['pending','running'].includes(runStatus)}),{headers:{'content-type':'application/json','content-disposition':`attachment; filename="import-errors-${id}.json"`,'cache-control':'private, no-store'}});}return json({error:'method not allowed'},405);}
+  const fileMatch = url.pathname.match(/^\/api\/crm\/files(?:\/([a-zA-Z0-9_-]{1,128}))?$/)
+    ?? (request.method === 'GET' ? url.pathname.match(/^\/file\/core-picture\/([a-zA-Z0-9_-]{1,128})$/) : null);
   if (fileMatch && request.method === "GET" && !fileMatch[1]) {
     if (!(await permission(env, workspaceId, auth.role, 'read','attachment'))) return json({ error: 'read access denied' }, 403);
     const rows = await env.CRM_DB.prepare("SELECT id, filename, content_type as contentType, bytes, created_at as createdAt FROM crm_files WHERE workspace_id = ? ORDER BY created_at DESC LIMIT 100").bind(workspaceId).all();
@@ -453,26 +495,30 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     const contentType = (request.headers.get("content-type") ?? "application/octet-stream").split(";")[0].trim();
     const declared = Number(request.headers.get("content-length") ?? 0);
     if (!filename || !/^[\w .()\-]+$/.test(filename) || !/^[-\w.+]+\/[\w.+-]+$/.test(contentType) || declared < 0 || declared > 25 * 1024 * 1024) return json({ error: "invalid upload" }, 400);
+    const recordType = request.headers.get("x-record-type"); const recordId = request.headers.get("x-record-id");
+    const linked = recordType && validId(recordId) && /^(contact|company|opportunity|activity)$/.test(recordType);
+    if (linked && !(await permission(env, workspaceId, auth.role, 'update', recordType === 'contact' ? 'person' : recordType))) return json({ error: 'update access denied' }, 403);
     const id = crypto.randomUUID(); const key = `crm/${workspaceId}/${id}/${filename}`; const body = request.body;
     if (!body) return json({ error: "upload body required" }, 400);
     const object = await env.STORAGE.put(key, body, { httpMetadata: { contentType }, customMetadata: { workspaceId, fileId: id } });
     const bytes = object.size;
     if (bytes > 25 * 1024 * 1024) { await env.STORAGE.delete(key); return json({ error: "file too large" }, 413); }
     const now = new Date().toISOString();
-    await env.CRM_DB.prepare("INSERT INTO crm_files (id, workspace_id, object_key, filename, content_type, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, workspaceId, key, filename, contentType, bytes, now).run();
-    const recordType = request.headers.get("x-record-type"); const recordId = request.headers.get("x-record-id");
-    if (recordType && validId(recordId) && /^(contact|company|opportunity|activity)$/.test(recordType)) {
+    const statements = [env.CRM_DB.prepare("INSERT INTO crm_files (id, workspace_id, object_key, filename, content_type, bytes, created_at, uploaded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(id, workspaceId, key, filename, contentType, bytes, now, auth.actor.subject)];
+    if (linked) {
       const table = recordType === "contact" ? "contacts" : recordType === "company" ? "companies" : recordType === "opportunity" ? "opportunities" : "activities";
-      const exists = await env.CRM_DB.prepare(`SELECT 1 FROM ${table} WHERE id = ? AND workspace_id = ?`).bind(recordId, workspaceId).first();
-      if (exists) await env.CRM_DB.prepare("INSERT INTO crm_file_links (file_id, workspace_id, record_type, record_id, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, workspaceId, recordType, recordId, now).run();
+      statements.push(env.CRM_DB.prepare(`INSERT INTO crm_file_links (file_id, workspace_id, record_type, record_id, created_at) SELECT ?, ?, ?, id, ? FROM ${table} WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`).bind(id, workspaceId, recordType, now, recordId, workspaceId));
     }
-    return json({ data: { id, filename, contentType, bytes, createdAt: now } }, 201);
+    const written = await env.CRM_DB.batch(statements);
+    // The file is stored either way, so say whether it reached the record it was meant for.
+    const reason = !recordType && !recordId ? 'No record was given' : !linked ? 'The record type or ID is not valid' : Number(written[1].meta?.changes ?? 0) < 1 ? 'The record was not found or is in the trash' : null;
+    return json({ data: { id, filename, contentType, bytes, createdAt: now, linked: reason === null, ...(reason ? { reason } : {}) } }, 201);
   }
   if (url.pathname === "/api/crm/file-links" && request.method === "GET") {
     const recordType = url.searchParams.get("recordType"); const recordId = url.searchParams.get("recordId");
     if (!recordType || !/^(contact|company|opportunity|activity)$/.test(recordType) || !validId(recordId)) return json({ error: "invalid record" }, 400);
     if (!(await permission(env, workspaceId, auth.role, 'read',recordType==='contact'?'person':recordType))) return json({ error: 'read access denied' }, 403);
-    const rows = await env.CRM_DB.prepare("SELECT f.id, f.filename, f.content_type as contentType, f.bytes, f.created_at as createdAt FROM crm_files f JOIN crm_file_links l ON l.file_id = f.id WHERE l.workspace_id = ? AND l.record_type = ? AND l.record_id = ? ORDER BY f.created_at DESC").bind(workspaceId, recordType, recordId).all();
+    const rows = await env.CRM_DB.prepare(`SELECT f.id, f.filename, f.content_type as contentType, f.bytes, f.created_at as createdAt FROM crm_files f JOIN crm_file_links ON crm_file_links.file_id = f.id WHERE crm_file_links.workspace_id = ? AND crm_file_links.record_type = ? AND crm_file_links.record_id = ? AND ${fileLinkLive} ORDER BY f.created_at DESC`).bind(workspaceId, recordType, recordId).all();
     return json({ data: rows.results });
   }
   if (url.pathname === "/api/crm/file-links" && request.method === 'POST') {
@@ -480,13 +526,19 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     const fileId = typeof body?.fileId === 'string' ? body.fileId : null; const recordType = typeof body?.recordType === 'string' ? body.recordType : ''; const recordId = typeof body?.recordId === 'string' ? body.recordId : null;
     if (!validId(fileId) || !validId(recordId) || !/^(contact|company|opportunity|activity|custom:[a-z][a-z0-9_]{0,63})$/.test(recordType)) return json({ error: 'invalid file link' }, 400);
     const permissionObject=recordType==='contact'?'person':recordType.startsWith('custom:')?recordType.slice(7):recordType;if (!(await permission(env, workspaceId, auth.role, 'update',permissionObject))) return json({ error: 'update access denied' }, 403);
-    const file = await env.CRM_DB.prepare('SELECT 1 FROM crm_files WHERE workspace_id=? AND id=?').bind(workspaceId, fileId).first();
-    const record = recordType.startsWith('custom:')
-      ? await env.CRM_DB.prepare('SELECT 1 FROM custom_records WHERE workspace_id=? AND object_key=? AND id=? AND deleted_at IS NULL').bind(workspaceId, recordType.slice(7), recordId).first()
-      : await env.CRM_DB.prepare(`SELECT 1 FROM ${recordType === 'contact' ? 'contacts' : recordType === 'company' ? 'companies' : recordType === 'opportunity' ? 'opportunities' : 'activities'} WHERE workspace_id=? AND id=? AND deleted_at IS NULL`).bind(workspaceId, recordId).first();
-    if (!file || !record) return json({ error: 'file or record not found' }, 404);
+    const guard = await crmFileLinkGuard(env, workspaceId, auth.role, auth.actor.subject, fileId!);
+    const objectKey = recordType.startsWith('custom:') ? recordType.slice(7) : null;
+    const table = objectKey !== null ? 'custom_records' : recordType === 'contact' ? 'contacts' : recordType === 'company' ? 'companies' : recordType === 'opportunity' ? 'opportunities' : 'activities';
+    const record = await env.CRM_DB.prepare(`SELECT 1 FROM ${table} WHERE workspace_id=? AND id=? AND deleted_at IS NULL${objectKey === null ? '' : ' AND object_key=?'}`).bind(workspaceId, recordId, ...(objectKey === null ? [] : [objectKey])).first();
+    if (!guard || !record) return json({ error: 'file or record not found' }, 404);
     const now = new Date().toISOString();
-    await env.CRM_DB.prepare('INSERT OR IGNORE INTO crm_file_links (file_id,workspace_id,record_type,record_id,created_at) VALUES (?,?,?,?,?)').bind(fileId, workspaceId, recordType, recordId, now).run();
+    try {
+      // A link asked for here outlives an attachment that already made the same one (see fileLinkLive).
+      await env.CRM_DB.batch([guard, liveTargetGuard(env, workspaceId, table, recordId!, objectKey), env.CRM_DB.prepare('INSERT INTO crm_file_links (file_id,workspace_id,record_type,record_id,created_at) VALUES (?,?,?,?,?) ON CONFLICT(file_id,record_type,record_id) DO UPDATE SET created_at=excluded.created_at').bind(fileId, workspaceId, recordType, recordId, now)]);
+    } catch (error) {
+      if (fileLinkChanged(error)) return json({ error: 'The file or the record changed. Refresh and retry.' }, 409);
+      throw error;
+    }
     await audit(env, workspaceId, auth.actor.subject, correlationId, 'link', 'file', fileId, { recordType, recordId });
     return json({ data: { fileId, recordType, recordId, createdAt: now } }, 201);
   }
@@ -501,19 +553,25 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     return new Response(null, { status: 204 });
   }
   if (fileMatch?.[1] && request.method === "GET") {
-    if (!(await permission(env, workspaceId, auth.role, 'read','attachment'))) return json({ error: 'read access denied' }, 403);
     const row = await env.CRM_DB.prepare("SELECT object_key as objectKey, filename, content_type as contentType FROM crm_files WHERE id = ? AND workspace_id = ?").bind(fileMatch[1], workspaceId).first<{objectKey: string; filename: string; contentType: string}>();
-    if (!row) return json({ error: "file not found" }, 404);
+    const access = row ? await crmFileAccess(env, workspaceId, auth.role, auth.actor.subject, fileMatch[1], row.objectKey) : 'missing';
+    if (access === 'forbidden') return json({ error: 'read access denied' }, 403);
+    if (!row || access === 'missing') return json({ error: "file not found" }, 404);
     const object = await env.STORAGE.get(row.objectKey);
     if (!object) return json({ error: "file not found" }, 404);
-    return new Response(object.body, { headers: { "content-type": row.contentType, "content-disposition": `attachment; filename="${row.filename.replace(/"/g, "")}"`, "cache-control": "private, no-store" } });
+    const disposition = row.contentType.startsWith('image/') ? 'inline' : 'attachment';
+    return new Response(object.body, { headers: { "content-type": row.contentType, "content-disposition": `${disposition}; filename="${row.filename.replace(/"/g, "")}"`, "cache-control": "private, no-store" } });
   }
   if (fileMatch?.[1] && request.method === 'DELETE') {
     if (!(await permission(env, workspaceId, auth.role, 'delete','attachment'))) return json({ error: 'delete access denied' }, 403);
     const row = await env.CRM_DB.prepare('SELECT object_key as objectKey FROM crm_files WHERE id=? AND workspace_id=?').bind(fileMatch[1], workspaceId).first<{objectKey:string}>();
     if (!row) return json({ error: 'file not found' }, 404);
-    await env.STORAGE.delete(row.objectKey);
-    await env.CRM_DB.prepare('DELETE FROM crm_files WHERE id=? AND workspace_id=?').bind(fileMatch[1], workspaceId).run();
+    // Deleting a linked file changes the records it is attached to, like unlinking it.
+    if (await crmFileLinked(env, workspaceId, fileMatch[1]) && !(await permission(env, workspaceId, auth.role, 'update'))) return json({ error: 'update access denied' }, 403);
+    // The row goes first: only this statement can tell that no member picture or logo uses the file.
+    const removed = await env.CRM_DB.prepare('DELETE FROM crm_files WHERE id=?1 AND workspace_id=?2 AND NOT EXISTS (SELECT 1 FROM workspace_member_pictures WHERE workspace_id=?2 AND avatar_object_key=crm_files.object_key) AND NOT EXISTS (SELECT 1 FROM workspace_lifecycle WHERE workspace_id=?2 AND logo_object_key=crm_files.object_key)').bind(fileMatch[1], workspaceId).run();
+    if (Number(removed.meta?.changes ?? 0) < 1) return json({ error: 'This file is in use as a member picture or the workspace logo. Change the picture or logo first.' }, 409);
+    await env.STORAGE.delete(row.objectKey).catch(error => console.error('Deleted file is still in storage', { fileId: fileMatch[1], error: String(error) }));
     await audit(env, workspaceId, auth.actor.subject, correlationId, 'delete', 'file', fileMatch[1]);
     return new Response(null, { status: 204 });
   }
@@ -528,7 +586,8 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
   if (url.pathname === "/api/auth/session" && request.method === "POST") {
     const now = new Date(); const id = crypto.randomUUID(); const expires = nativeSessionExpiresAt(now);
     await env.CRM_DB.prepare("INSERT INTO native_sessions (id, workspace_id, identity_subject, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)").bind(id, workspaceId, auth.actor.subject, now.toISOString(), now.toISOString(), expires).run();
-    return new Response(JSON.stringify({ data: { session: id, expiresAt: expires } }), { status: 201, headers: { "content-type": "application/json", "cache-control": "no-store", "set-cookie": nativeSessionCookie(id) } });
+    await inheritHubLink(env, nativeSessionToken(request), id);
+    return new Response(JSON.stringify({ data: { session: id, expiresAt: expires } }), { status: 201, headers: { "content-type": "application/json", "cache-control": "no-store", "set-cookie": nativeSessionCookie(id, env.SESSION_COOKIE_DOMAIN) } });
   }
   if (url.pathname === "/api/auth/logout" && request.method === "POST") {
     const cookie = request.headers.get("cookie")?.match(/(?:^|;\s*)twenty_session=([^;]+)/)?.[1];
@@ -580,14 +639,14 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     if (!object) return json({ error: "custom object not found" }, 404);
     if (recordId && (request.method === "PUT" || request.method === "DELETE")) {
       if (request.method === "DELETE") {
-        const result = await env.CRM_DB.prepare("DELETE FROM custom_records WHERE id = ? AND workspace_id = ? AND object_key = ?").bind(recordId, workspaceId, objectKey).run();
-        return result.meta.changes ? json({ deleted: true }) : json({ error: "not found" }, 404);
+        const changed = await ledgeredWrite(env, { workspaceId, actor: auth.actor.subject, action: "destroyed", objectType: objectKey, objectId: recordId, target: { sql: "custom_records WHERE id = ? AND workspace_id = ? AND object_key = ?", params: [recordId, workspaceId, objectKey] } }, env.CRM_DB.prepare("DELETE FROM custom_records WHERE id = ? AND workspace_id = ? AND object_key = ?").bind(recordId, workspaceId, objectKey));
+        return changed ? json({ deleted: true }) : json({ error: "not found" }, 404);
       }
       const body = await request.json().catch(() => null);
       if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "record must be an object" }, 400);
       const now = new Date().toISOString();
-      const result = await env.CRM_DB.prepare("UPDATE custom_records SET data_json = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND object_key = ?").bind(JSON.stringify(body), now, recordId, workspaceId, objectKey).run();
-      return result.meta.changes ? json({ data: { id: recordId, ...(body as Record<string, unknown>), updatedAt: now } }) : json({ error: "not found" }, 404);
+      const changed = await ledgeredWrite(env, { workspaceId, actor: auth.actor.subject, action: "updated", objectType: objectKey, objectId: recordId, target: { sql: "custom_records WHERE id = ? AND workspace_id = ? AND object_key = ?", params: [recordId, workspaceId, objectKey] } }, env.CRM_DB.prepare("UPDATE custom_records SET data_json = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND object_key = ?").bind(JSON.stringify(body), now, recordId, workspaceId, objectKey));
+      return changed ? json({ data: { id: recordId, ...(body as Record<string, unknown>), updatedAt: now } }) : json({ error: "not found" }, 404);
     }
     if (recordId && request.method === "GET") {
       const row = await env.CRM_DB.prepare("SELECT id, data_json as dataJson, created_at as createdAt, updated_at as updatedAt FROM custom_records WHERE id = ? AND workspace_id = ? AND object_key = ?").bind(recordId, workspaceId, objectKey).first();
@@ -744,7 +803,11 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     await emitCrmEvent(env, workspaceId, auth.actor.subject, correlationId, "created", "opportunity", id);
     return json({ data: { id, workspaceId, name, amountCents, stage, companyId, pointOfContactId, pipelineId, customFields, createdAt: now, updatedAt: now } }, 201);
   }
-  const contactId = url.pathname === "/api/crm/contacts" ? null : url.pathname.split("/").pop();
+  // Exact routes only: an unmatched /api/crm/* path must never fall through to the contact
+  // handler (its last segment was once taken as a contact id and hard-deleted unchecked).
+  const contactRoute = url.pathname.match(/^\/api\/crm\/contacts\/([^/]+)$/);
+  if (url.pathname !== "/api/crm/contacts" && !contactRoute) return json({ error: "not found" }, 404);
+  const contactId = contactRoute ? contactRoute[1] : null;
 
   if (request.method === "GET" && url.pathname === "/api/crm/contacts") {
     const limit = Math.min(Math.max(Number(url.searchParams.get("limit") ?? 50) || 50, 1), 100);
@@ -776,8 +839,8 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
 
   if (!contactId || !validId(contactId)) return json({ error: "invalid contact id" }, 400);
   if (request.method === "DELETE") {
-    const result = await env.CRM_DB.prepare("DELETE FROM contacts WHERE id = ? AND workspace_id = ?").bind(contactId, workspaceId).run();
-    return result.meta.changes === 0 ? json({ error: "not found" }, 404) : json({ deleted: true });
+    const changed = await ledgeredWrite(env, { workspaceId, actor: auth.actor.subject, action: "destroyed", objectType: "contact", objectId: contactId, target: { sql: "contacts WHERE id = ? AND workspace_id = ?", params: [contactId, workspaceId] } }, env.CRM_DB.prepare("DELETE FROM contacts WHERE id = ? AND workspace_id = ?").bind(contactId, workspaceId));
+    return !changed ? json({ error: "not found" }, 404) : json({ deleted: true });
   }
   if (request.method === "PUT") {
     const input = (await request.json().catch(() => null)) as Record<string, unknown> | null;
@@ -786,10 +849,8 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     const customFields = await validateCustomFields(env, workspaceId, "contact", input?.customFields);
     if (!customFields) return json({ error: "invalid custom fields" }, 400);
     const now = new Date().toISOString();
-    const result = await env.CRM_DB.prepare(
-      "UPDATE contacts SET first_name = ?, last_name = ?, email = ?, custom_fields_json = ?, updated_at = ? WHERE id = ? AND workspace_id = ?",
-    ).bind(parsed.firstName, parsed.lastName, parsed.email, JSON.stringify(customFields), now, contactId, workspaceId).run();
-    if (result.meta.changes === 0) return json({ error: "not found" }, 404);
+    const changed = await ledgeredWrite(env, { workspaceId, actor: auth.actor.subject, action: "updated", objectType: "contact", objectId: contactId, target: { sql: "contacts WHERE id = ? AND workspace_id = ?", params: [contactId, workspaceId] } }, env.CRM_DB.prepare("UPDATE contacts SET first_name = ?, last_name = ?, email = ?, custom_fields_json = ?, updated_at = ? WHERE id = ? AND workspace_id = ?").bind(parsed.firstName, parsed.lastName, parsed.email, JSON.stringify(customFields), now, contactId, workspaceId));
+    if (!changed) return json({ error: "not found" }, 404);
     return json({ data: { id: contactId, workspaceId, ...parsed, customFields, updatedAt: now } });
   }
   return json({ error: "method not allowed" }, 405);

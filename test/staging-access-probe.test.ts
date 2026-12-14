@@ -103,7 +103,7 @@ describe("enterprise staging Access probe", () => {
     expect(response).toBe(upstream);
     const [target, init] = stagingFetch.mock.calls[0];
     expect(String(target)).toBe(
-      "https://twenty-crm-enterprise-staging.rikitrader.workers.dev/_canary/realtime?channel=test-channel&after=42",
+      "https://twenty-crm-enterprise-staging.example.workers.dev/_canary/realtime?channel=test-channel&after=42",
     );
     const headers = new Headers(init.headers);
     expect(headers.get("x-canary-authorization")).toBeNull();

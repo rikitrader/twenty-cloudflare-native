@@ -28,6 +28,32 @@ describe('frontend cache policy', () => {
     expect(bundle).not.toContain('i2(b)&&f(b),n(be.SignInUp)');
   });
 
+  it('makes the advanced switch reveal infrastructure settings for authorized admins', () => {
+    const bundle = readFileSync(new URL('../frontend/assets/index-D6X3OEUa.js', import.meta.url), 'utf8');
+    expect(bundle).toContain('path:Fe.ApiWebhooks,Icon:ife,isHidden:!c[rn.API_KEYS_AND_WEBHOOKS],isAdvanced:!0}');
+    expect(bundle).toContain('path:Fe.Applications,Icon:W2,isHidden:!c[rn.APPLICATIONS],isAdvanced:!0}');
+    expect(bundle).toContain('path:Fe.AI,Icon:Gg,isHidden:!c[rn.AI_SETTINGS],isAdvanced:!0}');
+  });
+
+  it('offers workspace creation without enabling multi-subdomain routing', () => {
+    const bundle = readFileSync(new URL('../frontend/assets/index-D6X3OEUa.js', import.meta.url), 'utf8');
+    expect(bundle).toContain('(0,i.jsx)(et,{LeftIcon:yn,text:n._({id:"kdLGki"}),onClick:A})');
+    expect(bundle).not.toContain('t&&(0,i.jsx)(et,{LeftIcon:yn,text:n._({id:"kdLGki"}),onClick:A})');
+    expect(bundle).toContain('return e?new URLSearchParams(window.location.search).get("action")==="create-new-workspace"?(0,i.jsx)(xnt,{})');
+    expect(bundle).toContain('A=()=>{window.location.assign("/welcome?action=create-new-workspace")}');
+    const signInBundle = readFileSync(new URL('../frontend/assets/SignInUp-CinvB_D3-v3.js', import.meta.url), 'utf8');
+    expect(signInBundle).toContain('await t(g),window.location.assign("/objects/people"),!0');
+  });
+
+  it('crosses a hard tenant-cache boundary when switching workspaces', () => {
+    const bundle = readFileSync(new URL('../frontend/assets/index-D6X3OEUa.js', import.meta.url), 'utf8');
+    const switchEndpoint = '/api/auth/switch-workspace?loginToken=';
+    expect(bundle).toContain(`window.location.assign("${switchEndpoint}"+encodeURIComponent(W.loginToken))`);
+    expect(bundle).toContain(`to:"${switchEndpoint}"+encodeURIComponent(Het(T).searchParams.loginToken)`);
+    expect(bundle).not.toContain('k=async T=>{}');
+    expect(bundle).not.toContain('to:l(wg(T.workspaceUrls),Het(T).pathname,Het(T).searchParams)');
+  });
+
   it.each(['/welcome', '/reset-password/token', '/objects/people'])('serves the SPA shell for redirected navigation route %s', (path) => {
     const request = new Request(`https://crm.example.test${path}`);
     const redirect = new Response(null, { status: 307, headers: { location: '/' } });

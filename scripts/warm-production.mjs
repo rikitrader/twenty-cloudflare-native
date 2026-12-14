@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 const baseUrl = (
   process.env.PRODUCTION_URL ??
-  "https://twenty-crm.rikitrader.workers.dev"
+  "https://twenty-crm.example.workers.dev"
 ).replace(/\/$/, "");
 const deadline = Date.now() + 6 * 60_000;
 const attempts = [];

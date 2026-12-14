@@ -2,10 +2,12 @@ import { getContainer, getRandom } from "./container-compat";
 import { bearerAuthorized, boundedReplicaCount } from "./lib";
 import type { JobExecutionFailureCode } from "./cloudflare-state/contracts";
 import { deterministicFailureId, validJob } from "./job-envelope";
-import type { CloudflareTwentyJob, Env } from "./types";
-import { executeNativeJob } from './native-job-executor';
+import type { CloudflareTwentyJob, Env, ExternalEffects } from "./types";
+import { executeNativeJob, recordUncertainOutcome } from './native-job-executor';
+import { failEndedAiChat } from './queue-publication';
 
 const MAX_QUEUE_DELAY_SECONDS = 43_200;
+const MAX_RETRY_AFTER_SECONDS = 3_600;
 const JOB_BODY_MAX_BYTES = 128 * 1024;
 const JOB_DEDUPE_TTL_MS = 24 * 60 * 60_000;
 const JOB_EXECUTION_TIMEOUT_MS = 15 * 60_000;
@@ -23,6 +25,15 @@ function delayUntil(notBefore: number | undefined): number | undefined {
 
 export function retryDelayForAttempt(attempts: number): number {
   return Math.min(300, 2 ** Math.max(0, attempts - 1));
+}
+
+/** A receiver's Retry-After may lengthen the backoff but never shorten it, up to one hour. */
+function retryDelayForResponse(response: Response, attempts: number): number {
+  const requested = Number(response.headers.get("x-twenty-retry-after"));
+  return Math.max(
+    retryDelayForAttempt(attempts),
+    Number.isFinite(requested) ? Math.min(MAX_RETRY_AFTER_SECONDS, requested) : 0,
+  );
 }
 
 export function retryDelayForLease(
@@ -143,6 +154,11 @@ async function deadLetter(
   job: CloudflareTwentyJob,
   reason: JobExecutionFailureCode | "invalid-queue-envelope",
 ): Promise<void> {
+  // Every way a job can end without success comes through here.
+  if (job.jobName === "ai.chat")
+    await failEndedAiChat(env, job).catch((error) =>
+      console.error("ended chat reply was not recorded", job.id, error),
+    );
   await env.JOBS_DLQ.send({
     schemaVersion: 1,
     failureId: await deterministicFailureId(`${job.id}\0${reason}`),
@@ -231,6 +247,8 @@ async function consumeJobMessage(
         return;
       }
       if (execution.disposition === "quarantined") {
+        if (execution.failureCode === "executor-outcome-ambiguous")
+          await recordUncertainOutcome(job, env);
         await deadLetter(
           env,
           job,
@@ -270,7 +288,18 @@ async function consumeJobMessage(
         message.ack();
         return;
       }
-      const response = env.CRM_DB ? await executeNativeJob(job, env) : await (async () => {
+      const receipt = { jobId: job.id, owner: executionOwner };
+      const effects: ExternalEffects = {
+        begin: async () => {
+          if (!(await executionStub.markJobExecutionStarted(receipt)))
+            throw new Error("job execution lease was lost before its external request");
+        },
+        // If this fails the receipt stays 'running': a later crash is quarantined instead of rerun.
+        settled: async () => {
+          try { await executionStub.markJobExecutionSettled(receipt); } catch { /* as above */ }
+        },
+      };
+      const response = env.CRM_DB ? await executeNativeJob(job, env, effects) : await (async () => {
         const workerReplicas = boundedReplicaCount(env.WORKER_REPLICAS);
         const worker = workerReplicas > 1 ? await getRandom(env.TWENTY_WORKER!, workerReplicas) : getContainer(env.TWENTY_WORKER!, "main");
         return worker.fetch(new Request("http://twenty-worker/_jobs/execute", {
@@ -358,7 +387,7 @@ async function consumeJobMessage(
         });
         executionActive = false;
         message.retry({
-          delaySeconds: retryDelayForAttempt(message.attempts),
+          delaySeconds: retryDelayForResponse(response, message.attempts),
         });
       }
     } catch {
@@ -389,6 +418,9 @@ async function consumeJobMessage(
           return;
         }
         executionActive = false;
+        await recordUncertainOutcome(job, env).catch((error) =>
+          console.error("uncertain job outcome was not recorded", job.id, error),
+        );
         await deadLetter(env, job, "executor-outcome-ambiguous");
         message.ack();
         return;

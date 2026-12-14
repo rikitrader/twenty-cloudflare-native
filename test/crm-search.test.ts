@@ -29,6 +29,19 @@ it('returns real search edges and stable continuation without duplicating record
   expect(companies.data.search.edges).toHaveLength(3);
   expect(companies.data.search.edges[0].node.objectNameSingular).toBe('company');
 });
+it('ranks exact and prefix matches before contains matches across core and custom objects',async()=>{
+  const now='2026-09-17';
+  db.prepare('INSERT INTO custom_objects VALUES (?,?,?,?,?,?,?)').run('rank-object',workspace,'district','District','Districts',now,now);
+  db.prepare('INSERT INTO custom_records (id,workspace_id,object_key,data_json,created_at,updated_at) VALUES (?,?,?,?,?,?)').run('rank-exact',workspace,'district',JSON.stringify({name:'DEMO'}),now,now);
+  db.prepare('INSERT INTO custom_records (id,workspace_id,object_key,data_json,created_at,updated_at) VALUES (?,?,?,?,?,?)').run('rank-prefix',workspace,'district',JSON.stringify({name:'DEMO District'}),now,now);
+  db.prepare('INSERT INTO custom_records (id,workspace_id,object_key,data_json,created_at,updated_at) VALUES (?,?,?,?,?,?)').run('rank-contains',workspace,'district',JSON.stringify({name:'Capital DEMO District'}),now,now);
+  const response=(await crmSearch('Search','',{searchInput:'DEMO',limit:100},env,workspace,'owner',subject))!;
+  const nodes=(await response.json() as any).data.search.edges.map((edge:any)=>edge.node);
+  const rankById=new Map(nodes.map((node:any)=>[node.recordId,node.tsRank]));
+  expect(rankById.get('rank-exact')).toBe(4);expect(rankById.get('rank-prefix')).toBe(3);expect(rankById.get('rank-contains')).toBe(2);
+  expect(nodes.findIndex((node:any)=>node.recordId==='rank-exact')).toBeLessThan(nodes.findIndex((node:any)=>node.recordId==='rank-prefix'));
+  expect(nodes.findIndex((node:any)=>node.recordId==='rank-prefix')).toBeLessThan(nodes.findIndex((node:any)=>node.recordId==='rank-contains'));
+});
 it('does not return another tenant or bypass a stored read denial',async()=>{
   const result=(await crmSearch('Search','',{searchInput:'DEMO',limit:10},env,'another-workspace','owner',subject))!;
   expect((await result.json() as any).data.search.edges).toEqual([]);
@@ -85,4 +98,31 @@ it('paginates Unicode labels without corrupting cursor encoding or SQL ordering'
   }
   expect(labels).toHaveLength(5);expect(new Set(labels).size).toBe(5);
   expect(labels).toContain('DEMO · Équipe 中文 🚀');
+});
+it('searches metadata-driven custom records for authorized standard roles and keeps custom roles fail-closed',async()=>{
+  const now='2026-09-17';
+  db.prepare('INSERT INTO custom_objects VALUES (?,?,?,?,?,?,?)').run(crypto.randomUUID(),workspace,'district','District','Districts',now,now);
+  db.prepare('INSERT INTO custom_records (id,workspace_id,object_key,data_json,created_at,updated_at,deleted_at) VALUES (?,?,?,?,?,?,NULL)').run(crypto.randomUUID(),workspace,'district',JSON.stringify({name:'DEMO · Distrito Capital'}),now,now);
+  const owner=(await crmSearch('Search','',{searchInput:'Distrito',limit:20,includedObjectNameSingulars:['district']},env,workspace,'owner',subject))!;
+  expect(owner.status).toBe(200);expect((await owner.json() as any).data.search.edges[0].node).toMatchObject({objectNameSingular:'district',label:'DEMO · Distrito Capital'});
+  const restricted=(await crmSearch('Search','',{searchInput:'Distrito',limit:20,includedObjectNameSingulars:['district']},env,workspace,'custom:missing',subject))!;
+  expect(restricted.status).toBe(200);expect((await restricted.json() as any).data.search.edges).toEqual([]);
+});
+
+it('applies custom-role field and row predicates to JSON-backed custom-object search',async()=>{const now='2026-09-17',roleId='district-role',objectKey='district',objectId=await compatibilityId(`object:${workspace}:${objectKey}`),nameId=crypto.randomUUID(),secretId=crypto.randomUUID();db.prepare('INSERT INTO custom_objects VALUES (?,?,?,?,?,?,?)').run(crypto.randomUUID(),workspace,objectKey,'District','Districts',now,now);db.prepare('INSERT INTO custom_fields (id,workspace_id,object_type,field_key,label,field_type,is_nullable,is_unique,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(nameId,workspace,objectKey,'name','Name','text',0,0,now);db.prepare('INSERT INTO custom_fields (id,workspace_id,object_type,field_key,label,field_type,is_nullable,is_unique,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(secretId,workspace,objectKey,'secret','Secret','text',1,0,now);db.prepare('INSERT INTO custom_records (id,workspace_id,object_key,data_json,created_at,updated_at) VALUES (?,?,?,?,?,?)').run('allowed-district',workspace,objectKey,JSON.stringify({name:'Distrito Capital',secret:'classified-match'}),now,now);db.prepare('INSERT INTO custom_records (id,workspace_id,object_key,data_json,created_at,updated_at) VALUES (?,?,?,?,?,?)').run('blocked-district',workspace,objectKey,JSON.stringify({name:'Distrito Zulia',secret:'classified-match'}),now,now);db.prepare('INSERT INTO custom_roles VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(roleId,workspace,'District viewer',null,null,0,0,0,0,0,0,0,0,0,now,now);db.prepare('INSERT INTO object_permissions VALUES (?,?,?,?,?,?,?,?)').run(workspace,roleId,objectId,1,0,0,0,now);db.prepare('INSERT INTO field_permissions VALUES (?,?,?,?,?,?,?,?)').run(crypto.randomUUID(),workspace,roleId,objectId,secretId,0,0,now);db.prepare('INSERT INTO row_permission_predicates VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(crypto.randomUUID(),workspace,roleId,objectId,nameId,'CONTAINS',JSON.stringify('Capital'),null,null,null,null,0);const visible=(await crmSearch('Search','',{searchInput:'Distrito',limit:20,includedObjectNameSingulars:[objectKey]},env,workspace,`custom:${roleId}`,subject))!;expect(visible.status).toBe(200);expect((await visible.json() as any).data.search.edges.map((edge:any)=>edge.node.recordId)).toEqual(['allowed-district']);const hidden=(await crmSearch('Search','',{searchInput:'classified-match',limit:20,includedObjectNameSingulars:[objectKey]},env,workspace,`custom:${roleId}`,subject))!;expect((await hidden.json() as any).data.search.edges).toEqual([]);});
+
+it('paginates ranked custom-object results without duplicates and preserves labels for client highlighting',async()=>{
+  const now='2026-09-17',objectKey='district';
+  db.prepare('INSERT INTO custom_objects VALUES (?,?,?,?,?,?,?)').run('paged-object',workspace,objectKey,'District','Districts',now,now);
+  for(const [id,name] of [['exact','DEMO'],['prefix','DEMO Capital'],['contains','Capital DEMO']]) db.prepare('INSERT INTO custom_records (id,workspace_id,object_key,data_json,created_at,updated_at) VALUES (?,?,?,?,?,?)').run(id,workspace,objectKey,JSON.stringify({name}),now,now);
+  let after:string|null=null;const records:any[]=[];
+  for(let page=0;page<4;page++){
+    const response=(await crmSearch('Search','',{searchInput:'DEMO',limit:1,includedObjectNameSingulars:[objectKey],after},env,workspace,'owner',subject))!;
+    const body=await response.json() as any;records.push(...body.data.search.edges.map((edge:any)=>edge.node));
+    if(!body.data.search.pageInfo.hasNextPage)break;after=body.data.search.pageInfo.endCursor;
+  }
+  expect(records.map(record=>record.recordId)).toEqual(['exact','prefix','contains']);
+  expect(new Set(records.map(record=>record.recordId)).size).toBe(3);
+  expect(records.map(record=>record.label)).toEqual(['DEMO','DEMO Capital','Capital DEMO']);
+  expect(records.map(record=>record.tsRank)).toEqual([4,3,2]);
 });

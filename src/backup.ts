@@ -1,10 +1,13 @@
 import { WorkflowEntrypoint, WorkflowStep, WorkflowEvent } from "cloudflare:workers";
+import { NonRetryableError } from "cloudflare:workflows";
 import { backupKey, sanitizedErrorMessage, shouldSkipBackup } from "./lib";
 import {
   backupManifestKey,
   checksumHex,
   createBackupManifest,
+  type RecoveryPoint,
 } from "./backup-manifest";
+import { writeSnapshot } from "./backup-snapshot";
 import type { Env } from "./types";
 
 export interface BackupParams {
@@ -24,7 +27,7 @@ export class BackupWorkflow extends WorkflowEntrypoint<Env, BackupParams> {
       const lastActivity =
         await this.env.STATUS_KV.get("last-customer-activity");
       const lastBackup = await this.env.STATUS_KV.get("last-backup");
-      return shouldSkipBackup(lastActivity, lastBackup) ? "idle" : "";
+      return shouldSkipBackup(lastActivity, lastBackup, new Date(event.timestamp).getTime()) ? "idle" : "";
     });
     if (skip) return { skipped: skip };
 
@@ -41,6 +44,7 @@ export class BackupWorkflow extends WorkflowEntrypoint<Env, BackupParams> {
       bytes: number;
       sha256: string;
       createdAt: string;
+      recoveryPoints: RecoveryPoint[];
     };
     try {
       artifact = await step.do(
@@ -48,34 +52,20 @@ export class BackupWorkflow extends WorkflowEntrypoint<Env, BackupParams> {
         { retries: { limit: 5, delay: "30 seconds", backoff: "exponential" } },
         async () => {
           const createdAt = new Date(event.timestamp).toISOString();
-          const key = backupKey(new Date(event.timestamp));
+          const key = backupKey(new Date(event.timestamp), event.instanceId);
           const manifestKey = backupManifestKey(key);
-          const snapshot = await d1Snapshot(this.env);
-          const body = JSON.stringify(snapshot);
-          const bodyBytes = new TextEncoder().encode(body);
-          const digest = await crypto.subtle.digest("SHA-256", bodyBytes);
-          const sha256 = Array.from(new Uint8Array(digest), (byte) =>
-            byte.toString(16).padStart(2, "0"),
-          ).join("");
-          const bytes = bodyBytes.byteLength;
-          if (bytes < 128) throw new Error(`snapshot suspiciously small: ${bytes}B`);
-          const stored = await this.env.STORAGE.put(key, body, {
-            sha256: digest,
-            httpMetadata: { contentType: "application/json" },
-            customMetadata: {
-              backupSchemaVersion: "1",
-              createdAt,
-              sha256,
-              sourceEngine: "sqlite",
-            },
-          });
-          if (!stored) throw new Error(`R2 put failed for ${key}`);
+          // A finished instance that is restarted by hand runs this step again under the same key. Its
+          // artifact is already in the ledger and must not be replaced; a step retry has no row yet.
+          if (await this.env.OPS_DB.prepare("SELECT 1 FROM backups WHERE r2_key = ?").bind(key).first())
+            throw new NonRetryableError(`${key} is already in the backup ledger; start a new backup instead of restarting this one`);
+          const { bytes, sha256, recoveryPoints } = await writeSnapshot(this.env, key, createdAt);
 
           const manifest = createBackupManifest({
             createdAt,
             key,
             bytes,
             sha256,
+            recoveryPoints,
           });
           await this.env.STORAGE.put(
             manifestKey,
@@ -89,9 +79,69 @@ export class BackupWorkflow extends WorkflowEntrypoint<Env, BackupParams> {
               },
             },
           );
-          return { key, manifestKey, bytes, sha256, createdAt };
+          return { key, manifestKey, bytes, sha256, createdAt, recoveryPoints };
         },
       );
+
+      await step.do("verify-and-ledger", async () => {
+        const stored = await this.env.STORAGE.get(artifact.key);
+        if (!stored || stored.size !== artifact.bytes)
+          throw new Error(`artifact verify failed for ${artifact.key}`);
+        // R2 keeps no SHA-256 for a multipart object, so the stored bytes are streamed and hashed again.
+        const digest = new crypto.DigestStream("SHA-256");
+        await stored.body.pipeTo(digest);
+        if (checksumHex(await digest.digest) !== artifact.sha256)
+          throw new Error(`artifact verify failed for ${artifact.key}`);
+        const manifestObject = await this.env.STORAGE.get(artifact.manifestKey);
+        if (!manifestObject)
+          throw new Error(`manifest missing for ${artifact.key}`);
+        const manifest = createBackupManifest({
+          createdAt: artifact.createdAt,
+          key: artifact.key,
+          bytes: artifact.bytes,
+          sha256: artifact.sha256,
+          recoveryPoints: artifact.recoveryPoints,
+        });
+        if (JSON.stringify(await manifestObject.json()) !== JSON.stringify(manifest))
+          throw new Error(`manifest verify failed for ${artifact.key}`);
+        // A snapshot that carries foreign-key violations is kept, because it is still a faithful copy,
+        // but it is never called verified and the backup error stays visible in health.
+        const violations = artifact.recoveryPoints.filter((point) => point.foreignKeyViolations > 0);
+        const status = violations.length ? "inconsistent" : "verified";
+        // r2_key is unique, so a retry after this commit finds the row it already wrote.
+        await this.env.OPS_DB.prepare(
+          `INSERT INTO backups
+            (r2_key, bytes, status, manifest_key, sha256)
+           VALUES (?, ?, ?, ?, ?) ON CONFLICT(r2_key) DO NOTHING`,
+        )
+          .bind(
+            artifact.key,
+            artifact.bytes,
+            status,
+            artifact.manifestKey,
+            artifact.sha256,
+          )
+          .run();
+        const recorded = await this.env.OPS_DB.prepare(
+          "SELECT bytes, status, manifest_key AS manifestKey, sha256 FROM backups WHERE r2_key = ?",
+        )
+          .bind(artifact.key)
+          .first<{ bytes: number; status: string; manifestKey: string | null; sha256: string | null }>();
+        if (
+          recorded?.bytes !== artifact.bytes ||
+          recorded.sha256 !== artifact.sha256 ||
+          recorded.manifestKey !== artifact.manifestKey ||
+          recorded.status !== status
+        )
+          throw new Error(`backup ledger already holds a different artifact for ${artifact.key}`);
+        await this.env.STATUS_KV.put("last-backup", new Date().toISOString());
+        if (violations.length)
+          await this.env.STATUS_KV.put(
+            "last-backup-error",
+            violations.map((point) => `${point.database}: ${point.foreignKeyViolations} foreign key violations`).join("; "),
+          );
+        else await this.env.STATUS_KV.delete("last-backup-error");
+      });
     } catch (error) {
       await step.do("record-failure", async () => {
         await this.env.STATUS_KV.put(
@@ -102,60 +152,6 @@ export class BackupWorkflow extends WorkflowEntrypoint<Env, BackupParams> {
       throw error;
     }
 
-    await step.do("verify-and-ledger", async () => {
-      const [head, manifestObject] = await Promise.all([
-        this.env.STORAGE.head(artifact.key),
-        this.env.STORAGE.get(artifact.manifestKey),
-      ]);
-      if (
-        !head ||
-        head.size !== artifact.bytes ||
-        checksumHex(head.checksums.sha256) !== artifact.sha256
-      )
-        throw new Error(`artifact verify failed for ${artifact.key}`);
-      if (!manifestObject)
-        throw new Error(`manifest missing for ${artifact.key}`);
-      const manifest = createBackupManifest({
-        createdAt: artifact.createdAt,
-        key: artifact.key,
-        bytes: artifact.bytes,
-        sha256: artifact.sha256,
-      });
-      if (JSON.stringify(await manifestObject.json()) !== JSON.stringify(manifest))
-        throw new Error(`manifest verify failed for ${artifact.key}`);
-      await this.env.OPS_DB.prepare(
-        `INSERT INTO backups
-          (r2_key, bytes, status, manifest_key, sha256)
-         VALUES (?, ?, ?, ?, ?)`,
-      )
-        .bind(
-          artifact.key,
-          artifact.bytes,
-          "verified",
-          artifact.manifestKey,
-          artifact.sha256,
-        )
-        .run();
-      await this.env.STATUS_KV.put("last-backup", new Date().toISOString());
-      await this.env.STATUS_KV.delete("last-backup-error");
-    });
-
     return artifact;
   }
-}
-
-async function d1Snapshot(env: Env): Promise<Record<string, unknown>> {
-  const snapshotDb = async (db: D1Database) => {
-    const tables = await db
-      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
-      .all<{ name: string }>();
-    const result: Record<string, unknown[]> = {};
-    for (const { name } of tables.results) {
-      if (!/^[A-Za-z0-9_]+$/.test(name)) continue;
-      const rows = await db.prepare(`SELECT * FROM "${name}"`).all();
-      result[name] = rows.results;
-    }
-    return result;
-  };
-  return { schemaVersion: 1, createdAt: new Date().toISOString(), crm: await snapshotDb(env.CRM_DB!), ops: await snapshotDb(env.OPS_DB) };
 }

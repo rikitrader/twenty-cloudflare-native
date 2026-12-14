@@ -12,6 +12,15 @@ export function withFrontendCachePolicy(asset: Response, pathname: string): Resp
   return new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers });
 }
 
+/** A person opening an app page in the browser, as opposed to a probe, an asset or an API call.
+ * Invite, password reset, verification and legal pages work without a session. */
+export function opensAppPage(request: Request): boolean {
+  if (request.method !== 'GET' || request.headers.get('sec-fetch-mode') !== 'navigate' || request.headers.get('sec-fetch-dest') !== 'document') return false;
+  const { pathname } = new URL(request.url);
+  return !pathname.startsWith('/assets/') && !/\.[a-z0-9]{1,12}$/i.test(pathname)
+    && !/^\/(invite|reset-password|verify|verify-email|dpa)(\/|$)/.test(pathname);
+}
+
 /** Workers Static Assets redirects extensionless missing paths to `/` before
  * the Worker sees a 404. Those paths are React Router locations, so returning
  * the redirect destroys route parameters such as password-reset tokens. */

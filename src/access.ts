@@ -25,6 +25,25 @@ export interface AccessConfig {
 
 const remoteKeySets = new Map<string, JWTVerifyGetKey>();
 
+/** Constant-time bearer check: compares SHA-256 digests so neither the token
+ * contents nor its length leak through timing. */
+export async function bearerMatches(
+  authorization: string | null,
+  token: string | undefined,
+): Promise<boolean> {
+  const presented = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  if (!token || !presented) return false;
+  const encoder = new TextEncoder();
+  const [left, right] = await Promise.all(
+    [presented, token].map((value) => crypto.subtle.digest("SHA-256", encoder.encode(value))),
+  );
+  const a = new Uint8Array(left);
+  const b = new Uint8Array(right);
+  let difference = 0;
+  for (let index = 0; index < a.length; index += 1) difference |= a[index] ^ b[index];
+  return difference === 0;
+}
+
 function accessConfig(env: Env): AccessConfig | null {
   if (!env.ACCESS_AUD || !env.ACCESS_TEAM_DOMAIN) return null;
   try {
@@ -127,7 +146,7 @@ export async function accessIdentityForRequest(
   // silently fall back to the legacy bearer-only operations boundary when the
   // Access application is missing or misconfigured.
   if (env.ACCESS_REQUIRED !== "true") {
-    return env.OPS_TOKEN
+    return (await bearerMatches(request.headers.get("authorization"), env.OPS_TOKEN))
       ? {
           actor: "legacy-ops-token",
           subject: "legacy-ops-token",
@@ -147,8 +166,8 @@ export async function accessIdentityForRequest(
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(apiToken));
     const hash = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
     const key = await env.CRM_DB.prepare(
-      "SELECT id, workspace_id as workspaceId, name, role FROM native_api_keys WHERE token_hash = ? AND revoked_at IS NULL LIMIT 1",
-    ).bind(hash).first<{ id: string; workspaceId: string; name: string; role: string }>();
+      "SELECT id, workspace_id as workspaceId, name, role FROM native_api_keys WHERE token_hash = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?) LIMIT 1",
+    ).bind(hash, new Date().toISOString()).first<{ id: string; workspaceId: string; name: string; role: string }>();
     if (!key || !["owner", "admin", "member"].includes(key.role)) return null;
     await env.CRM_DB.prepare(
       "UPDATE native_api_keys SET last_used_at = ? WHERE id = ? AND workspace_id = ? AND revoked_at IS NULL",
@@ -162,5 +181,5 @@ export async function accessIdentityForRequest(
     };
   }
   const native = await nativeSessionIdentity(request, env);
-  return native ? { actor: native.email, subject: native.subject, email: native.email, authenticationType: "native-session" } : null;
+  return native ? { actor: native.email, subject: native.subject, email: native.email, authenticationType: "native-session", workspaceId: native.workspaceId } : null;
 }

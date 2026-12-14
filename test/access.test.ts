@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { generateKeyPair, SignJWT } from "jose";
-import { accessIdentityForRequest, verifyAccessToken } from "../src/access";
+import { accessIdentityForRequest, bearerMatches, verifyAccessToken } from "../src/access";
 
 const config = {
   issuer: "https://example.cloudflareaccess.com",
@@ -104,5 +104,19 @@ describe("Cloudflare Access JWT validation", () => {
     await expect(
       verifyAccessToken(denied.jwt, groupConfig, denied.publicKey),
     ).resolves.toBeNull();
+  });
+});
+
+describe("legacy operations token (Access not required)", () => {
+  const env = { OPS_TOKEN: "ops-secret-token" } as never;
+  const withAuth = (authorization?: string) => new Request("https://crm.test/_ops/x", authorization ? { headers: { authorization } } : {});
+  it("grants the legacy identity only to the exact bearer token", async () => {
+    expect(await accessIdentityForRequest(withAuth("Bearer ops-secret-token"), env)).toMatchObject({ authenticationType: "legacy-ops" });
+    for (const header of [undefined, "Bearer wrong", "Bearer ops-secret-tokenX", "ops-secret-token", "Bearer "])
+      expect(await accessIdentityForRequest(withAuth(header), env)).toBeNull();
+  });
+  it("never grants an identity when no token is configured", async () => {
+    expect(await accessIdentityForRequest(withAuth("Bearer anything"), {} as never)).toBeNull();
+    expect(await bearerMatches("Bearer x", undefined)).toBe(false);
   });
 });

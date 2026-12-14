@@ -42,6 +42,16 @@ Cloudflare product and does not imply endorsement by either company.
 - Google and Microsoft OAuth authorization-code + PKCE foundations, encrypted
   credentials, serialized refresh, calendar synchronization, and mail-folder
   synchronization.
+- A working email window (Compose email) that sends through Cloudflare Email
+  Service, replies to the writer, and never sends the same email twice on a retry.
+- A Record rules page (`/settings/record-rules`) where an owner or admin limits
+  which records a custom role may see. It is this project's own page; Twenty's
+  Enterprise rule editor stays locked.
+- Retry-safe imports with per-batch receipts, verified restore of full backups,
+  and merge of duplicate people.
+- Optional sign-in through your own hub, per-deployment branding, and an optional
+  Corporate OS module ([guide](docs/CORPORATE-OS-ADMIN.md)).
+- A browser click-through suite that runs the real interface against local D1.
 - Workers AI chat, Cloudflare Email Service, scheduled health/continuity
   collection, structured logs, sampled traces, recovery drills, and release
   gates.

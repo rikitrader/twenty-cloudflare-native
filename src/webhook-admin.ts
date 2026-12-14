@@ -1,7 +1,7 @@
 import { accessIdentityForRequest, type AccessIdentity } from './access';
-import { compatibilityId } from './compatibility-id';
 import { nativeSessionToken } from './native-auth';
-import type { CloudflareTwentyJob, Env } from './types';
+import { publicationLease, publishWebhookDelivery, webhookJobId } from './queue-publication';
+import type { Env } from './types';
 
 const VALID_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const REPLAYABLE = new Set(['failed', 'dead']);
@@ -73,18 +73,14 @@ export async function handleWebhookAdminApi(request: Request, env: Env): Promise
     if (!REPLAYABLE.has(row.status)) return json({ error: 'only failed or terminal deliveries can be replayed' }, 409);
     const payload = parsePayload(row.payloadJson) ?? parsePayload(row.outboxPayload);
     if (!payload) return json({ error: 'original payload is unavailable; replay was not attempted' }, 409);
-    const now = new Date().toISOString();
-    const updated = await env.CRM_DB!.prepare("UPDATE webhook_deliveries SET status='queued',payload_json=?,response_status=NULL,last_error=NULL,delivered_at=NULL,replay_count=replay_count+1,last_replayed_at=?,replayed_by=?,updated_at=? WHERE id=? AND workspace_id=? AND status IN ('failed','dead')").bind(JSON.stringify(payload), now, context.actor.subject, now, row.id, context.workspaceId).run();
+    const started = new Date(); const now = started.toISOString();
+    const updated = await env.CRM_DB!.prepare("UPDATE webhook_deliveries SET status='queued',payload_json=?,response_status=NULL,last_error=NULL,delivered_at=NULL,replay_count=replay_count+1,last_replayed_at=?,replayed_by=?,updated_at=?,publication_state='pending',publication_lease_until=? WHERE id=? AND workspace_id=? AND status IN ('failed','dead')").bind(JSON.stringify(payload), now, context.actor.subject, now, publicationLease(started), row.id, context.workspaceId).run();
     if (Number(updated.meta?.changes ?? 0) !== 1) return json({ error: 'delivery state changed; refresh before replaying' }, 409);
     const replayCount = row.replayCount + 1;
-    const jobId = await compatibilityId(`webhook-replay:${row.id}:${replayCount}`);
-    const job: CloudflareTwentyJob = { schemaVersion: 1, id: jobId, queueName: 'twenty-jobs', jobName: 'webhook.deliver', data: { deliveryId: row.id, workspaceId: context.workspaceId }, createdAt: now, retryLimit: 8, priority: 0, dedupeKey: `webhook:${row.id}:replay:${replayCount}`, retainDedupe: true };
-    try {
-      await env.JOBS_QUEUE.send(job);
-    } catch (error) {
-      await env.CRM_DB!.prepare("UPDATE webhook_deliveries SET status='failed',last_error=?,updated_at=? WHERE id=? AND workspace_id=? AND status='queued'").bind(`Replay enqueue failed: ${String(error)}`.slice(0,500), new Date().toISOString(), row.id, context.workspaceId).run();
-      return json({ error: 'replay could not be queued' }, 503);
-    }
+    const jobId = await webhookJobId(row.id, replayCount);
+    // The replay is already durable, so a refused send is finished by the reconciler, not by asking for another replay.
+    try { await publishWebhookDelivery(env, { id: row.id, workspaceId: context.workspaceId, replayCount, createdAt: now }, started); }
+    catch (error) { console.error('webhook replay publication failed', row.id, error instanceof Error ? error.message : String(error)); }
     await env.CRM_DB!.prepare("INSERT INTO crm_audit_events (id,workspace_id,actor_subject,action,object_type,object_id,request_id,metadata_json,created_at) VALUES (?,?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(), context.workspaceId, context.actor.subject, 'replay', 'webhook_delivery', row.id, request.headers.get('x-request-id')?.slice(0,128) || crypto.randomUUID(), JSON.stringify({ eventId: row.eventId, replayCount, jobId }), now).run();
     return json({ data: { id: row.id, eventId: row.eventId, status: 'queued', replayCount, jobId } }, 202);
   }

@@ -17,7 +17,8 @@ function syncLink() {
   link.textContent = 'Webhook deliveries';
   link.setAttribute('aria-label', 'Open webhook delivery history and replay controls');
   Object.assign(link.style, {
-    position: 'fixed', right: '24px', bottom: '24px', zIndex: '1000',
+    // Clear of the app's messages, which appear at the bottom right, and of the settings menu on wide screens.
+    position: 'fixed', left: innerWidth > 768 ? '244px' : '24px', bottom: '24px', zIndex: '10',
     padding: '9px 13px', borderRadius: '7px', background: '#141414', color: '#fff',
     font: '500 13px Inter, ui-sans-serif, system-ui, sans-serif', textDecoration: 'none',
     boxShadow: '0 4px 14px rgba(0,0,0,.18)'

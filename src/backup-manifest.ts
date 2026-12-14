@@ -1,4 +1,16 @@
-export const BACKUP_MANIFEST_SCHEMA_VERSION = 1 as const;
+export const BACKUP_MANIFEST_SCHEMA_VERSION = 2 as const;
+
+/** Where one database can be recovered to. Points of different databases are not one atomic cut. */
+export interface RecoveryPoint {
+  database: "CRM_DB" | "OPS_DB";
+  /** D1 Time Travel bookmark of the state the snapshot read; D1 honours it for 30 days. */
+  bookmark: string | null;
+  capturedAt: string;
+  consistency: "single-transaction";
+  tables: number;
+  rows: number;
+  foreignKeyViolations: number;
+}
 
 export interface BackupManifest {
   schemaVersion: typeof BACKUP_MANIFEST_SCHEMA_VERSION;
@@ -13,6 +25,10 @@ export interface BackupManifest {
     sha256: string;
     format: "sqlite-json";
     contentType: "application/json";
+  };
+  recovery: {
+    points: RecoveryPoint[];
+    crossDatabaseAtomic: false;
   };
   encryption: {
     atRest: "r2-provider-managed";
@@ -40,10 +56,13 @@ export function createBackupManifest(input: {
   key: string;
   bytes: number;
   sha256: string;
+  recoveryPoints: RecoveryPoint[];
 }): BackupManifest {
   if (input.bytes < 1) throw new Error("backup manifest requires bytes");
   if (!isSha256Hex(input.sha256))
     throw new Error("backup manifest requires a SHA-256 digest");
+  if (!input.recoveryPoints.length)
+    throw new Error("backup manifest requires a recovery point");
   return {
     schemaVersion: BACKUP_MANIFEST_SCHEMA_VERSION,
     createdAt: input.createdAt,
@@ -58,6 +77,7 @@ export function createBackupManifest(input: {
       format: "sqlite-json",
       contentType: "application/json",
     },
+    recovery: { points: input.recoveryPoints, crossDatabaseAtomic: false },
     encryption: {
       atRest: "r2-provider-managed",
       inTransit: "tls",

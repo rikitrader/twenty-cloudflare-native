@@ -69,7 +69,7 @@ describe("G9 Access service probe", () => {
       RequestInit,
     ];
     expect(target.origin).toBe(
-      "https://twenty-crm-redis-free-canary.rikitrader.workers.dev",
+      "https://twenty-crm-redis-free-canary.example.workers.dev",
     );
     const headers = new Headers(init.headers);
     expect(headers.get("cf-access-client-id")).toBe("client.access");

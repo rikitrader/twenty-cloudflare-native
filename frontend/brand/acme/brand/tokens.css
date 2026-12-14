@@ -1,0 +1,141 @@
+/* ACME design tokens: the one source for brand color, spacing, type, radius, icon and logo sizes.
+   Every ACME app and hub page loads this file first (served at /brand/tokens.css) and builds on these names.
+   Edit here in acme-brand, run scripts/sync.sh, never edit an app's copy. */
+:root {
+  /* Brand */
+  --acme-red: #c8102e;
+  --acme-red-ink: #ffffff;
+  --acme-red-hover: #a80d26;
+  --acme-red-tint: color-mix(in srgb, var(--acme-red) 10%, transparent);
+  --acme-charcoal: #16130f;
+
+  /* Surfaces and text (light) */
+  --acme-bg: #f7f3ef;
+  --acme-surface: #ffffff;
+  --acme-surface-2: #f2eee9;
+  --acme-ink: #16130f;
+  --acme-muted: #6d665f;
+  --acme-line: rgba(22, 19, 15, 0.12);
+  --acme-ok: #15803d;
+  --acme-warn: #b45309;
+  --acme-err: #b91c1c;
+  --acme-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 12px 32px -12px rgba(0, 0, 0, 0.18);
+
+  /* Spacing: 4px base. Use these for every padding, margin and gap. */
+  --acme-space-0: 0;
+  --acme-space-1: 4px;
+  --acme-space-2: 8px;
+  --acme-space-3: 12px;
+  --acme-space-4: 16px;
+  --acme-space-5: 20px;
+  --acme-space-6: 24px;
+  --acme-space-8: 32px;
+  --acme-space-10: 40px;
+  --acme-space-12: 48px;
+  --acme-space-16: 64px;
+
+  /* Page gutter and widths (mobile first; widened below) */
+  --acme-gutter: 16px;
+  --acme-page-max: 1200px;
+  --acme-read-max: 720px;
+  --acme-form-max: 420px;
+
+  /* Radius */
+  --acme-radius-sm: 8px;
+  --acme-radius: 11px;
+  --acme-radius-lg: 16px;
+  --acme-radius-xl: 20px;
+  --acme-radius-pill: 999px;
+
+  /* Type */
+  --acme-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --acme-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --acme-text-xs: 12px;
+  --acme-text-sm: 13px;
+  --acme-text: 15px;
+  --acme-text-lg: 17px;
+  --acme-h3: 16px;
+  --acme-h2: 19px;
+  --acme-h1: 22px;
+  --acme-leading: 1.5;
+
+  /* Controls */
+  --acme-tap: 44px;          /* minimum touch target */
+  --acme-control-h: 44px;
+  --acme-control-h-sm: 32px;
+  --acme-focus: 0 0 0 2px var(--acme-surface), 0 0 0 4px var(--acme-red);
+
+  /* Icons: always the /brand/icons.svg sprite at one of these sizes */
+  --acme-icon-sm: 16px;
+  --acme-icon: 20px;
+  --acme-icon-lg: 24px;
+  --acme-icon-tile: 32px;
+
+  /* Logo heights: the horizontal logo is ~5.5:1, so these keep it legible without crowding */
+  --acme-logo-h: 26px;       /* app header, mobile */
+  --acme-logo-h-lg: 34px;    /* app header, desktop */
+  --acme-logo-h-hero: 56px;  /* sign-in and splash */
+  --acme-mark-h: 24px;       /* house mark alone, for very narrow headers */
+}
+
+@media (min-width: 641px) {
+  :root { --acme-gutter: 24px; --acme-h1: 24px; }
+}
+@media (min-width: 1025px) {
+  :root { --acme-gutter: 32px; --acme-h1: 26px; }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --acme-bg: #0f0d0c;
+    --acme-surface: #1c1917;
+    --acme-surface-2: #24201d;
+    --acme-ink: #f3eee8;
+    --acme-muted: #a39b92;
+    --acme-line: rgba(255, 255, 255, 0.12);
+    --acme-ok: #4ade80;
+    --acme-warn: #fbbf24;
+    --acme-err: #f87171;
+    --acme-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 40px -14px rgba(0, 0, 0, 0.7);
+  }
+}
+:root[data-theme="dark"] {
+  --acme-bg: #0f0d0c;
+  --acme-surface: #1c1917;
+  --acme-surface-2: #24201d;
+  --acme-ink: #f3eee8;
+  --acme-muted: #a39b92;
+  --acme-line: rgba(255, 255, 255, 0.12);
+  --acme-ok: #4ade80;
+  --acme-warn: #fbbf24;
+  --acme-err: #f87171;
+  --acme-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 40px -14px rgba(0, 0, 0, 0.7);
+}
+
+/* ---- Shared pieces: same markup in every app ---- */
+
+/* Logo: <a class="acme-logo" href="/"><img src="/brand/logo/acme-logo-black.svg" alt="Acme Inc."></a>
+   Dark headers use acme-logo-white.svg. Below 360px the header swaps to the house mark (.acme-logo-mark). */
+.acme-logo { display: inline-flex; align-items: center; flex-shrink: 0; min-height: var(--acme-tap); line-height: 0; }
+.acme-logo img, .acme-logo svg { display: block; height: var(--acme-logo-h); width: auto; max-width: 100%; }
+.acme-logo.hero img, .acme-logo.hero svg { height: var(--acme-logo-h-hero); }
+.acme-logo .acme-logo-mark { display: none; }
+@media (min-width: 641px) { .acme-logo img, .acme-logo svg { height: var(--acme-logo-h-lg); } }
+@media (max-width: 359px) {
+  .acme-logo:not(.hero) .acme-logo-full { display: none; }
+  .acme-logo:not(.hero) .acme-logo-mark { display: block; height: var(--acme-mark-h); }
+}
+
+/* Icon: <svg class="acme-icon" aria-hidden="true"><use href="/brand/icons.svg#i-plus"/></svg> */
+.acme-icon { width: var(--acme-icon); height: var(--acme-icon); flex-shrink: 0; vertical-align: middle; }
+.acme-icon.sm { width: var(--acme-icon-sm); height: var(--acme-icon-sm); }
+.acme-icon.lg { width: var(--acme-icon-lg); height: var(--acme-icon-lg); }
+
+/* Page container: same gutters everywhere */
+.acme-page { width: 100%; max-width: var(--acme-page-max); margin-inline: auto; padding-inline: max(var(--acme-gutter), env(safe-area-inset-left)) max(var(--acme-gutter), env(safe-area-inset-right)); }
+
+/* App header bar: logo left, app name, actions right */
+.acme-appbar { display: flex; align-items: center; gap: var(--acme-space-3); min-height: 56px; padding: max(var(--acme-space-2), env(safe-area-inset-top)) var(--acme-gutter) var(--acme-space-2); border-bottom: 1px solid var(--acme-line); background: var(--acme-surface); }
+.acme-appbar .acme-appname { font-size: var(--acme-text-sm); font-weight: 600; color: var(--acme-muted); padding-left: var(--acme-space-3); border-left: 1px solid var(--acme-line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acme-appbar .acme-actions { margin-left: auto; display: flex; align-items: center; gap: var(--acme-space-2); }
+@media (max-width: 480px) { .acme-appbar .acme-appname { display: none; } }

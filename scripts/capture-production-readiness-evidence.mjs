@@ -1,10 +1,12 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 
-const origin = (process.env.PRODUCTION_ORIGIN ?? 'https://crm.mipolitico.com').replace(/\/$/, '');
+const origin = (process.env.PRODUCTION_ORIGIN ?? 'https://crm.initech.example').replace(/\/$/, '');
 const output = process.env.EVIDENCE_OUTPUT ?? `artifacts/continuity-${new Date().toISOString().replaceAll(':', '-')}.json`;
 
 async function read(path) {
-  const response = await fetch(`${origin}${path}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15_000) });
+  // /_status detail and the g3/continuity reports need the deployment's ops bearer.
+  const headers = { accept: 'application/json', ...(process.env.OPS_TOKEN ? { authorization: `Bearer ${process.env.OPS_TOKEN}` } : {}) };
+  const response = await fetch(`${origin}${path}`, { headers, signal: AbortSignal.timeout(15_000) });
   if (!response.ok) throw new Error(`${path} returned HTTP ${response.status}`);
   return response.json();
 }

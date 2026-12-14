@@ -1,19 +1,20 @@
 {
   "name": "twenty-crm",
-  "account_id": "0dd0d155f8dafdca9d2bade1141986a2",
+  "account_id": "00000000000000000000000000000000",
   "main": "src/index-native.ts",
   "compatibility_date": "2026-06-08",
-  "workers_dev": true,
-  "preview_urls": true,
+  "workers_dev": false,
+  "preview_urls": false,
   "routes": [
-    { "pattern": "crm.mipolitico.com", "custom_domain": true }
+    { "pattern": "crm.initech.example", "custom_domain": true }
   ],
   "secrets": {
     "required": [
       "INTERNAL_SERVICE_TOKEN",
       "WEBHOOK_TOKEN",
       "OUTBOUND_WEBHOOK_SECRET",
-      "INTEGRATION_ENCRYPTION_KEY"
+      "INTEGRATION_ENCRYPTION_KEY",
+      "CALENDAR_SYNC_SECRET"
     ]
   },
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
@@ -42,34 +43,32 @@
   ],
   "kv_namespaces": [
     // Edge status cache — /_status is served without waking the container.
-    { "binding": "STATUS_KV", "id": "1e8c4c1690574f10aec0f270ce1255b2" }
+    { "binding": "STATUS_KV", "id": "00000000000000000000000000000011" }
   ],
   "r2_buckets": [
     // Backup store (backups/ prefix) + Twenty attachments once S3 keys are set.
     { "binding": "STORAGE", "bucket_name": "twenty-storage" }
   ],
+  "services": [
+    { "binding": "CALENDAR_SERVICE", "service": "initech-calendar" },
+    // Project hub (project-hub repo): SSO verification over RPC, no shared secret.
+    { "binding": "HUB", "service": "initech-hub", "entrypoint": "HubRpc" }
+  ],
   "ai": { "binding": "AI" },
   "d1_databases": [
     // Platform ops: webhook events + backup ledger (NOT Twenty's CRM data).
-    { "binding": "OPS_DB", "database_name": "twenty-ops", "database_id": "81b71b4e-feb0-4a99-ad8c-85793af8ac2f", "migrations_dir": "migrations" },
-    { "binding": "CRM_DB", "database_name": "twenty-crm", "database_id": "f3c134d2-7728-4844-b1bb-8dca59ea73b7", "migrations_dir": "migrations" }
-  ],
-  "ratelimits": [
-    {
-      "name": "OPS_RATE_LIMITER",
-      "namespace_id": "2001",
-      "simple": { "limit": 60, "period": 60 }
-    }
+    { "binding": "OPS_DB", "database_name": "twenty-ops", "database_id": "00000000-0000-4000-8000-000000000008", "migrations_dir": "migrations" },
+    { "binding": "CRM_DB", "database_name": "twenty-crm", "database_id": "00000000-0000-4000-8000-000000000009", "migrations_dir": "migrations" }
   ],
   "send_email": [
     {
       "name": "OPS_ALERT_EMAIL",
-      "destination_address": "rikitrader@gmail.com",
-      "allowed_sender_addresses": ["twenty-alerts@sismo911.com"]
+      "destination_address": "owner@initech.example",
+      "allowed_sender_addresses": ["crm-alerts@initech.example"]
     },
     {
       "name": "CRM_EMAIL",
-      "allowed_sender_addresses": ["crm@mipolitico.com"]
+      "allowed_sender_addresses": ["crm@initech.example"]
     }
   ],
   "queues": {
@@ -98,6 +97,13 @@
         "max_batch_timeout": 5,
         "max_retries": 10,
         "max_concurrency": 2
+      },
+      {
+        "queue": "twenty-events-dlq",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 100,
+        "max_concurrency": 2
       }
     ]
   },
@@ -125,23 +131,37 @@
   },
   "vars": {
     "D1_NATIVE_MODE": "true",
-    "AUTO_PROVISION_ACCESS_MEMBERS": "true",
+    // Product identity for this deployment (src/branding.ts); icons live in frontend/brand/initech/.
+    "BRAND_ID": "initech",
+    "BRAND_NAME": "Initech CRM",
+    "BRAND_ORGANIZATION": "Initech",
+    "BRAND_DESCRIPTION": "CRM de Initech",
+    "BRAND_LANG": "es",
+    "BRAND_THEME_COLOR": "#071a3d",
+    "BRAND_LOCALE": "es-ES",
+    "D1_DASHBOARD_ENABLED": "true",
+    "AUTO_PROVISION_ACCESS_MEMBERS": "false",
     "AI_MODEL": "@cf/meta/llama-3.1-8b-instruct-fast",
-    "SERVER_URL": "https://twenty-crm.observatorio-publico.workers.dev",
+    "SERVER_URL": "https://crm.initech.example",
     "REDIS_BACKEND": "cloudflare",
     "CLOUDFLARE_PUBSUB_TRANSPORT": "poll",
     "CLOUDFLARE_QUEUE_DRAIN": "true",
     "ACCESS_REQUIRED": "true",
-    "ACCESS_TEAM_DOMAIN": "https://rikitrader.cloudflareaccess.com",
-    "ACCESS_AUD": "6ccb2a4887272c13bc25d6b8d634b47479622bf4da96cd009a2d65d87092c175",
-    "STORAGE_S3_ENDPOINT": "https://0dd0d155f8dafdca9d2bade1141986a2.r2.cloudflarestorage.com",
+    "CONTINUITY_REQUIRED_PROVIDERS": "ai,email,webhooks",
+    "HUB_PROJECT": "initech",
+    "HUB_WORKSPACE_ID": "00000000-0000-4000-8000-000000000010",
+    "HUB_LOGIN_URL": "https://hub.initech.example/login?next=/go/crm",
+    // Hub gate ON (verified end to end 2026-10-26). Set "false" to reopen password sign-in (docs/hub-sso.md).
+    "HUB_REQUIRED": "true",
+    "STORAGE_S3_ENDPOINT": "https://00000000000000000000000000000000.r2.cloudflarestorage.com",
     "STORAGE_S3_NAME": "twenty-storage",
     "STORAGE_S3_REGION": "auto",
     "JOB_DLQ_NAME": "twenty-jobs-dlq",
-    "OPS_ALERT_FROM": "twenty-alerts@sismo911.com",
-    "OPS_ALERT_TO": "rikitrader@gmail.com"
-    ,"CRM_EMAIL_FROM": "crm@mipolitico.com",
-    "WEBHOOK_ALLOWED_HOSTS": "twenty-crm.observatorio-publico.workers.dev,crm.mipolitico.com"
+    "OPS_ALERT_FROM": "crm-alerts@initech.example",
+    "OPS_ALERT_TO": "owner@initech.example"
+    ,"CRM_EMAIL_FROM": "crm@initech.example",
+    "WEBHOOK_ALLOWED_HOSTS": "crm.initech.example",
+    "CALENDAR_PUBLIC_URL": "https://calendar.initech.example/"
   },
   "observability": {
     "enabled": true,

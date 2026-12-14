@@ -24,7 +24,9 @@ export interface Env {
   OPS_DB: D1Database;
   /** D1 database containing Cloudflare-native CRM records. */
   CRM_DB?: D1Database;
-  OPS_RATE_LIMITER?: RateLimit;
+  OPS_RATE_LIMITER?: import('./rate-limit').OpsRateLimiter;
+  /** Per-key OPS_RATE_LIMITER budget per minute (default 60). */
+  OPS_RATE_LIMIT_PER_MINUTE?: string;
   OPS_ALERT_EMAIL?: SendEmail;
   CRM_EMAIL?: SendEmail;
   EVENTS_QUEUE: Queue<WebhookMessage>;
@@ -36,6 +38,28 @@ export interface Env {
   BACKUP_WF: Workflow;
   CRM_EXPORT_WF?: Workflow;
   CRM_IMPORT_WF?: Workflow;
+  /** Signed service binding to this deployment's own calendar Worker. */
+  CALENDAR_SERVICE?: Fetcher;
+  /** Public URL of this deployment's calendar, e.g. https://calendar.acme.example/. */
+  CALENDAR_PUBLIC_URL?: string;
+  /** Service binding to this project's own hub (project-hub HubRpc entrypoint). */
+  HUB?: import('./hub-sso').HubBinding;
+  /** Project key the hub must report (acme | globex | initech); sessions from any other hub are refused. */
+  HUB_PROJECT?: string;
+  /** The single CRM workspace hub users are placed in. */
+  HUB_WORKSPACE_ID?: string;
+  /** Hub sign-in URL, e.g. https://hub.acme.example/login?next=/go/crm. */
+  HUB_LOGIN_URL?: string;
+  /** "true" = password sign-in is closed and every browser session must come from the hub. API keys are unaffected. */
+  HUB_REQUIRED?: string;
+  /** Workspace that website leads land in (LeadIntake RPC entrypoint). Unset = intake refuses every call. */
+  LEAD_INTAKE_WORKSPACE_ID?: string;
+  /** Workspace that FormIntake (forms-site submissions over RPC) writes into; unset refuses every call. */
+  FORM_INTAKE_WORKSPACE_ID?: string;
+  /** Optional identity_subject of the active member who gets "call new website lead" tasks; defaults to the workspace owner. */
+  LEAD_INTAKE_ASSIGNEE?: string;
+  /** Workers for Platforms namespace for isolated tenant logic functions. */
+  LOGIC_DISPATCH?: DispatchNamespace;
   SERVER_URL: string;
   // Secrets. ENCRYPTION_KEY is Twenty's primary secret; APP_SECRET is legacy.
   ENCRYPTION_KEY?: string;
@@ -59,9 +83,27 @@ export interface Env {
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
   ACCESS_ALLOWED_GROUPS?: string;
+  /** Comma-separated providers the operational-continuity gate requires; defaults to ai,email,access,webhooks. */
+  CONTINUITY_REQUIRED_PROVIDERS?: string;
+  /** Per-deployment identity (see src/branding.ts); unset keeps Twenty's stock identity. */
+  BRAND_ID?: string;
+  BRAND_NAME?: string;
+  BRAND_ORGANIZATION?: string;
+  BRAND_DESCRIPTION?: string;
+  BRAND_LANG?: string;
+  BRAND_THEME_COLOR?: string;
+  /** "true" when frontend/brand/<BRAND_ID>/brand/ holds a vendored shared brand kit (ACME's acme-brand). */
+  BRAND_KIT?: string;
+  /** Default UI locale for new members, e.g. en-US or es-ES. */
+  BRAND_LOCALE?: string;
+  /** Serves the Initech /d1-dashboard page; every other deployment 404s it. */
+  D1_DASHBOARD_ENABLED?: string;
   OPS_ALERT_FROM?: string;
   OPS_ALERT_TO?: string;
   CRM_EMAIL_FROM?: string;
+  /** Optional parent domain for native session cookies shared with an isolated first-party app. */
+  SESSION_COOKIE_DOMAIN?: string;
+  ALLOW_PUBLIC_SIGNUP?: string;
   JOB_QUEUE_NAME?: string;
   JOB_DLQ_NAME?: string;
   CANARY_QUEUE_NAME?: string;
@@ -73,8 +115,11 @@ export interface Env {
   AUTO_PROVISION_ACCESS_MEMBERS?: string;
   /** Server-controlled Workers AI model. Client-supplied model identifiers are ignored. */
   AI_MODEL?: string;
+  AI_DAILY_REQUEST_LIMIT?: string;
   /** 32-byte base64 key used only for provider OAuth token encryption. */
   INTEGRATION_ENCRYPTION_KEY?: string;
+  /** Shared HMAC secret for CRM/calendar service calls and webhooks. */
+  CALENDAR_SYNC_SECRET?: string;
   GOOGLE_OAUTH_CLIENT_ID?: string;
   GOOGLE_OAUTH_CLIENT_SECRET?: string;
   MICROSOFT_OAUTH_CLIENT_ID?: string;
@@ -83,6 +128,10 @@ export interface Env {
   BILLING_PROVIDER_ENABLED?: string;
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
+  STRIPE_PRO_MONTH_PRICE_ID?: string;
+  STRIPE_PRO_YEAR_PRICE_ID?: string;
+  STRIPE_ENTERPRISE_MONTH_PRICE_ID?: string;
+  STRIPE_ENTERPRISE_YEAR_PRICE_ID?: string;
   // R2 via Twenty's native S3 driver. Upstream names take precedence;
   // AWS_* kept as aliases for older credential chains.
   STORAGE_S3_ENDPOINT?: string; // https://<account_id>.r2.cloudflarestorage.com
@@ -100,6 +149,14 @@ export interface WebhookMessage {
   type: string;
   payload: string;
   receivedAt: string;
+}
+
+/** Lets an executor tell the job's receipt that a request it cannot take back is about to leave. */
+export interface ExternalEffects {
+  /** Call immediately before the request; throws, and nothing may be sent, if the job lost its lease. */
+  begin(): Promise<void>;
+  /** The result is stored: what follows is safe to repeat until the next begin(). */
+  settled(): Promise<void>;
 }
 
 export interface CloudflareTwentyJob {

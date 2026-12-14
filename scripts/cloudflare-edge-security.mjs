@@ -32,14 +32,14 @@ const customRules = [
   {
     ref: 'twenty_crm_block_unsafe_methods',
     description: 'Twenty CRM: block TRACE and CONNECT on the production hostname',
-    expression: '(http.host eq "crm.mipolitico.com" and http.request.method in {"TRACE" "CONNECT"})',
+    expression: '(http.host eq "crm.initech.example" and http.request.method in {"TRACE" "CONNECT"})',
     action: 'block',
     enabled: false,
   },
   {
     ref: 'twenty_crm_block_sensitive_paths',
     description: 'Twenty CRM: block common source and secret-file probes',
-    expression: '(http.host eq "crm.mipolitico.com" and (starts_with(http.request.uri.path, "/.git") or starts_with(http.request.uri.path, "/.env") or starts_with(http.request.uri.path, "/wrangler.") or starts_with(http.request.uri.path, "/node_modules/")))',
+    expression: '(http.host eq "crm.initech.example" and (starts_with(http.request.uri.path, "/.git") or starts_with(http.request.uri.path, "/.env") or starts_with(http.request.uri.path, "/wrangler.") or starts_with(http.request.uri.path, "/node_modules/")))',
     action: 'block',
     enabled: false,
   },

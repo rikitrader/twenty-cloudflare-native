@@ -6,7 +6,7 @@ export const parseMetadataJson = (value: unknown, fallback: any): any => {
   try { return typeof value === 'string' ? JSON.parse(value) : value ?? fallback; }
   catch { return fallback; }
 };
-type FieldDefinition = { name: string; type: string; label: string; target?: string; inverse?: string; many?: boolean; options?: string[]; morphTargets?: string[] };
+type FieldDefinition = { name: string; type: string; label: string; target?: string; inverse?: string; many?: boolean; options?: string[]; morphTargets?: string[]; readOnly?: boolean };
 type Definition = { name: string; plural: string; label: string; labels: string; icon: string; fields: FieldDefinition[]; system?: boolean; writableSystem?: boolean };
 const text = (name: string, label: string): FieldDefinition => ({ name, label, type: 'TEXT' });
 const relation = (name: string, label: string, target: string, inverse: string, many = false): FieldDefinition => ({ name, label, target, inverse, many, type: 'RELATION' });
@@ -15,7 +15,7 @@ const relation = (name: string, label: string, target: string, inverse: string, 
  * D1 data model does not implement. Inverse relations are read-only connections. */
 export const crmDefinitions: Definition[] = [
   { name: 'person', plural: 'people', label: 'Person', labels: 'People', icon: 'IconUser', fields: [
-    { name: 'name', label: 'Name', type: 'FULL_NAME' }, text('email', 'Email'),
+    { name: 'name', label: 'Name', type: 'FULL_NAME' }, text('email', 'Email'), { name: 'phones', label: 'Phones', type: 'PHONES' },
     relation('opportunities', 'Opportunities', 'opportunity', 'pointOfContact', true), relation('activities', 'Activities', 'activity', 'contact', true), relation('attachments', 'Attachments', 'attachment', 'targetPerson', true), relation('taskTargets', 'Task targets', 'taskTarget', 'target', true), relation('noteTargets', 'Note targets', 'noteTarget', 'target', true),
   ] },
   { name: 'company', plural: 'companies', label: 'Company', labels: 'Companies', icon: 'IconBuildingSkyscraper', fields: [
@@ -35,13 +35,16 @@ export const crmDefinitions: Definition[] = [
     text('name', 'Name'), { name: 'file', label: 'File', type: 'FILES' },
     relation('targetPerson', 'Person', 'person', 'attachments'), relation('targetCompany', 'Company', 'company', 'attachments'),
     relation('targetOpportunity', 'Opportunity', 'opportunity', 'attachments'), relation('targetActivity', 'Activity', 'activity', 'attachments'),
+    relation('targetTask', 'Task', 'task', 'attachments'), relation('targetNote', 'Note', 'note', 'attachments'),
   ] },
-  { name: 'task', plural: 'tasks', label: 'Task', labels: 'Tasks', icon: 'IconCheckbox', system: true, writableSystem: true, fields: [
-    text('title', 'Title'), { name: 'bodyV2', label: 'Body', type: 'RICH_TEXT_V2' }, { name: 'dueAt', label: 'Due at', type: 'DATE_TIME' },
+  { name: 'task', plural: 'tasks', label: 'Task', labels: 'Tasks', icon: 'IconCheckbox', fields: [
+    text('title', 'Title'), { name: 'bodyV2', label: 'Body', type: 'RICH_TEXT' }, { name: 'dueAt', label: 'Due at', type: 'DATE_TIME' },
     { name: 'status', label: 'Status', type: 'SELECT', options: ['TODO', 'DONE'] }, relation('taskTargets', 'Targets', 'taskTarget', 'task', true),
+    relation('attachments', 'Attachments', 'attachment', 'targetTask', true),
   ] },
-  { name: 'note', plural: 'notes', label: 'Note', labels: 'Notes', icon: 'IconNotes', system: true, writableSystem: true, fields: [
-    text('title', 'Title'), { name: 'bodyV2', label: 'Body', type: 'RICH_TEXT_V2' }, relation('noteTargets', 'Targets', 'noteTarget', 'note', true),
+  { name: 'note', plural: 'notes', label: 'Note', labels: 'Notes', icon: 'IconNotes', fields: [
+    text('title', 'Title'), { name: 'bodyV2', label: 'Body', type: 'RICH_TEXT' }, relation('noteTargets', 'Targets', 'noteTarget', 'note', true),
+    relation('attachments', 'Attachments', 'attachment', 'targetNote', true),
   ] },
   { name: 'taskTarget', plural: 'taskTargets', label: 'Task target', labels: 'Task targets', icon: 'IconRelationManyToMany', system: true, writableSystem: true, fields: [
     relation('task', 'Task', 'task', 'taskTargets'), { name: 'target', label: 'Target', type: 'MORPH_RELATION', morphTargets: ['person', 'company', 'opportunity'] },
@@ -69,17 +72,28 @@ export const crmDefinitions: Definition[] = [
     { name: 'trigger', label: 'Trigger', type: 'RAW_JSON' }, { name: 'steps', label: 'Steps', type: 'RAW_JSON' },
     relation('workflow', 'Workflow', 'workflow', 'versions'),
   ] },
+  // Test/Run creates the run record in the client cache before calling RunWorkflowVersion, so the
+  // object must exist; rows come from native_workflow_runs (read-only).
+  { name: 'workflowRun', plural: 'workflowRuns', label: 'Workflow run', labels: 'Workflow runs', icon: 'IconHistoryToggle', system: true, fields: [
+    text('name', 'Name'), { name: 'workflowId', label: 'Workflow ID', type: 'UUID' }, { name: 'workflowVersionId', label: 'Workflow version ID', type: 'UUID' },
+    { name: 'status', label: 'Status', type: 'SELECT', options: ['NOT_STARTED', 'ENQUEUED', 'RUNNING', 'COMPLETED', 'FAILED', 'STOPPING', 'STOPPED'] },
+    { name: 'state', label: 'State', type: 'RAW_JSON' },
+    { name: 'enqueuedAt', label: 'Enqueued at', type: 'DATE_TIME' }, { name: 'startedAt', label: 'Started at', type: 'DATE_TIME' }, { name: 'endedAt', label: 'Ended at', type: 'DATE_TIME' },
+  ] },
   // The New-record engine component always constructs useCreateCoreWorkflow,
   // including on People/Companies. Metadata is required to construct that hook;
   // SYSTEM writability keeps its unsupported workflow-create branch unavailable.
-  { name: 'workflow', plural: 'workflows', label: 'Workflow', labels: 'Workflows', icon: 'IconSettingsAutomation', system: true, fields: [
+  { name: 'workflow', plural: 'workflows', label: 'Workflow', labels: 'Workflows', icon: 'IconSettingsAutomation', fields: [
     text('name', 'Name'), text('description', 'Description'),
-    { name: 'statuses', label: 'Statuses', type: 'MULTI_SELECT', options: ['DRAFT', 'ACTIVE', 'DEACTIVATED'] },
-    { name: 'lastPublishedVersionId', label: 'Published version ID', type: 'UUID' },
-    relation('versions', 'Current native definition', 'workflowVersion', 'workflow', true),
+    // Derived from the versions; changed by publishing, never by editing the record.
+    { name: 'statuses', label: 'Statuses', type: 'MULTI_SELECT', options: ['DRAFT', 'ACTIVE', 'DEACTIVATED'], readOnly: true },
+    { name: 'lastPublishedVersionId', label: 'Published version ID', type: 'UUID', readOnly: true },
+    { ...relation('versions', 'Versions', 'workflowVersion', 'workflow', true), readOnly: true },
   ] },
 ];
 
+// Option values are stored as-is; labels follow upstream wording where it differs (TODO → "To do").
+const OPTION_LABELS: Record<string, string> = { TODO: 'To do', DONE: 'Done', IN_PROGRESS: 'In progress' };
 export const canonicalObjectName = (name: string): string => ({ contact: 'person', contacts: 'person', people: 'person', companies: 'company', opportunities: 'opportunity', activities: 'activity' } as Record<string, string>)[name] ?? name;
 export const objectMetadataId = (workspaceId: string, name: string) => compatibilityId(`object:${workspaceId}:${canonicalObjectName(name)}`);
 export const defaultViewId = (workspaceId: string, name: string) => compatibilityId(`view:${workspaceId}:${canonicalObjectName(name)}:index`);
@@ -92,7 +106,8 @@ export async function crmMetadata(env: Env, workspaceId: string): Promise<Metada
   const objectSettings = await env.CRM_DB!.prepare("SELECT setting_key,value_json FROM workspace_settings WHERE workspace_id = ? AND setting_key LIKE 'crm.object-metadata:%'").bind(workspaceId).all<MetadataRow>();
   const objectOverrides = new Map(objectSettings.results.map(row => [row.setting_key.slice('crm.object-metadata:'.length), parseMetadataJson(row.value_json, {})]));
   const dynamicDefinitions: Definition[] = customObjects.results
-    .filter(row => typeof row.object_key === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(row.object_key))
+    // Settings › Data model creates lower camelCase names (roofJob); REST-created keys are snake_case.
+    .filter(row => typeof row.object_key === 'string' && /^[a-z][A-Za-z0-9_]{0,63}$/.test(row.object_key))
     .map(row => ({ name: row.object_key, plural: row.object_key.endsWith('s') ? row.object_key : `${row.object_key}s`, label: row.label, labels: row.plural_label, icon: 'IconBox', fields: [] }));
   const definitions = [...crmDefinitions, ...dynamicDefinitions];
   const customObjectIds = new Map(customObjects.results.map(row => [row.object_key, row.id]));
@@ -101,16 +116,16 @@ export async function crmMetadata(env: Env, workspaceId: string): Promise<Metada
 
   return Promise.all(definitions.map(async object => {
     const id = objectIds[object.name];
-    const definitions: FieldDefinition[] = [{ name: 'id', label: 'ID', type: 'UUID' }, ...object.fields,
+    const fieldDefinitions: FieldDefinition[] = [{ name: 'id', label: 'ID', type: 'UUID' }, ...object.fields,
       { name: 'createdAt', label: 'Created at', type: 'DATE_TIME' }, { name: 'updatedAt', label: 'Updated at', type: 'DATE_TIME' }, { name: 'deletedAt', label: 'Deleted at', type: 'DATE_TIME' }];
-    const fieldsList: MetadataRow[] = await Promise.all(definitions.map(async definition => {
+    const fieldsList: MetadataRow[] = await Promise.all(fieldDefinitions.map(async definition => {
       const fieldId = await compatibilityId(`field:${id}:${definition.name}`);
-      const system = object.system === true && object.writableSystem !== true || ['id', 'createdAt', 'updatedAt', 'deletedAt'].includes(definition.name);
+      const system = object.system === true && object.writableSystem !== true || definition.readOnly === true || ['id', 'createdAt', 'updatedAt', 'deletedAt'].includes(definition.name);
       const field: MetadataRow = { __typename: 'Field', id: fieldId, universalIdentifier: fieldId, name: definition.name, label: definition.label, type: definition.type,
         description: null, icon: definition.type === 'RELATION' ? 'IconRelationManyToOne' : 'IconText', isActive: true, isSystem: system,
         isUIEditable: !system && !definition.many, writability: system || definition.many ? 'SYSTEM' : 'OPEN', isNullable: definition.name !== 'id',
         isUnique: definition.name === 'id', isSearchable: ['TEXT', 'FULL_NAME'].includes(definition.type), createdAt: timestamp, updatedAt: timestamp,
-        defaultValue: null, options: definition.options ? await Promise.all(definition.options.map(async (value, position) => ({ id: await compatibilityId(`option:${fieldId}:${value}`), value, label: value[0].toUpperCase() + value.slice(1), position, color: ['gray', 'blue', 'purple', 'orange', 'green', 'red'][position % 6] }))) : null,
+        defaultValue: null, options: definition.options ? await Promise.all(definition.options.map(async (value, position) => ({ id: await compatibilityId(`option:${fieldId}:${value}`), value, label: OPTION_LABELS[value] ?? (/^[A-Z_]+$/.test(value) ? value[0] + value.slice(1).toLowerCase().replace(/_/g, ' ') : value[0].toUpperCase() + value.slice(1)), position, color: ['gray', 'blue', 'purple', 'orange', 'green', 'red'][position % 6] }))) : null,
         settings: definition.target ? { relationType: definition.many ? 'ONE_TO_MANY' : 'MANY_TO_ONE', joinColumnName: definition.many ? null : `${definition.name}Id`, ...(['taskTargets', 'noteTargets'].includes(definition.name) ? { junctionTargetFieldId: await compatibilityId(`field:${objectIds[definition.target]}:target`) } : {}) } : definition.type === 'DATE_TIME' ? { displayFormat: 'RELATIVE' } : null,
         isLabelSyncedWithName: false, morphId: null, applicationId: null, relation: null, morphRelations: [],
       };
@@ -132,16 +147,35 @@ export async function crmMetadata(env: Env, workspaceId: string): Promise<Metada
     }));
     for (const field of custom.results.filter(field => canonicalObjectName(field.object_type) === object.name || field.object_type === id)) {
       if (fieldsList.some(existing => existing.name === field.field_key)) continue;
-      const type = ({ text: 'TEXT', number: 'NUMBER', boolean: 'BOOLEAN', date: 'DATE', date_time: 'DATE_TIME', select: 'SELECT', multi_select: 'MULTI_SELECT', currency: 'CURRENCY', address: 'ADDRESS', rich_text: 'RICH_TEXT_V2', actor: 'ACTOR', array: 'ARRAY', relation: 'RELATION', uuid: 'UUID' } as Record<string, string>)[field.field_type];
+      const type = ({ text: 'TEXT', number: 'NUMBER', boolean: 'BOOLEAN', date: 'DATE', date_time: 'DATE_TIME', select: 'SELECT', multi_select: 'MULTI_SELECT', currency: 'CURRENCY', address: 'ADDRESS', rich_text: 'RICH_TEXT', actor: 'ACTOR', array: 'ARRAY', relation: 'RELATION', uuid: 'UUID', phones: 'PHONES' } as Record<string, string>)[field.field_type];
       if (!type) continue;
       const rawOptions = parseMetadataJson(field.options_json, []);
       const options = ['SELECT', 'MULTI_SELECT'].includes(type) && Array.isArray(rawOptions) ? await Promise.all(rawOptions.filter(value => typeof value === 'string' || value !== null && typeof value === 'object' && typeof value.value === 'string').slice(0, 200).map(async (value, position) => {
         const item = typeof value === 'string' ? { value, label: value } : value;
         return { ...item, id: item.id ?? await compatibilityId(`option:${field.id}:${item.value}`), position: item.position ?? position, color: item.color ?? 'gray' };
       })) : null;
-      fieldsList.push({ ...fieldsList[0], id: field.id, universalIdentifier: field.id, name: field.field_key, label: field.label, type, isSystem: false,
-        isUIEditable: true, writability: 'OPEN', isNullable: field.is_nullable !== 0, isUnique: field.is_unique === 1, isSearchable: ['TEXT', 'RICH_TEXT_V2'].includes(type), options,
-        settings: parseMetadataJson(field.settings_json, null), createdAt: field.created_at, updatedAt: field.created_at });
+      const storedSettings = parseMetadataJson(field.settings_json, null);
+      const targetName = type === 'RELATION' && typeof storedSettings?.targetObjectKey === 'string'
+        ? canonicalObjectName(storedSettings.targetObjectKey)
+        : null;
+      const targetDefinition = targetName ? definitions.find(candidate => candidate.name === targetName) : null;
+      // A relation without a target object crashes Twenty while it generates
+      // record query fields. Keep malformed/cross-workspace targets out of the
+      // active metadata graph instead of publishing an unusable relation.
+      if (type === 'RELATION' && !targetDefinition) continue;
+      const customField: MetadataRow = { ...fieldsList[0], id: field.id, universalIdentifier: field.id, name: field.field_key, label: field.label, type, isSystem: false,
+        isUIEditable: true, writability: 'OPEN', isNullable: field.is_nullable !== 0, isUnique: field.is_unique === 1, isSearchable: ['TEXT', 'RICH_TEXT'].includes(type), options,
+        settings: type === 'RELATION' ? { ...storedSettings, relationType: 'MANY_TO_ONE', joinColumnName: field.field_key } : storedSettings,
+        createdAt: field.created_at, updatedAt: field.created_at };
+      if (targetDefinition && targetName) {
+        const target = objectRef(targetName);
+        customField.relation = {
+          __typename: 'Relation', type: 'MANY_TO_ONE', sourceObjectMetadata: objectRef(object.name), targetObjectMetadata: target,
+          sourceFieldMetadata: { __typename: 'Field', id: field.id, name: field.field_key },
+          targetFieldMetadata: { __typename: 'Field', id: await compatibilityId(`inverse-field:${target.id}:${id}:${field.id}`), name: `${object.name}Records` },
+        };
+      }
+      fieldsList.push(customField);
     }
     const labelField = fieldsList.find(field => field.name === (object.name === 'activity' ? 'title' : 'name'))
       ?? fieldsList.find(field => !field.isSystem && ['TEXT', 'FULL_NAME'].includes(field.type))
@@ -152,7 +186,8 @@ export async function crmMetadata(env: Env, workspaceId: string): Promise<Metada
       icon: object.icon, color: null, description: null, isRemote: false, isActive: true, isSystem: object.system === true, isUIEditable: !object.system || object.writableSystem === true, isUICreatable: !object.system || object.writableSystem === true,
       isCustom: customObjectIds.has(object.name), writability: object.system && object.writableSystem !== true ? 'SYSTEM' : 'OPEN', createdAt: customObjects.results.find(row => row.id === id)?.created_at ?? timestamp, updatedAt: customObjects.results.find(row => row.id === id)?.updated_at ?? timestamp, labelIdentifierFieldMetadataId: labelField.id,
       imageIdentifierFieldMetadataId: null, applicationId: null, shortcut: null, isLabelSyncedWithName: true, isSearchable: true, openRecordIn: 'SIDE_PANEL',
-      duplicateCriteria: [], searchFieldMetadataList: [], indexMetadataList: [], fieldsList, ...visibleOverride };
+      // Enables Find duplicates / Merge in the UI; matching itself lives in crm-merge.ts.
+      duplicateCriteria: ({ person: [['name'], ['email']], company: [['name'], ['domain']], opportunity: [['name']] } as Record<string, string[][]>)[object.name] ?? (customObjectIds.has(object.name) ? [['name']] : []), searchFieldMetadataList: [], indexMetadataList: [], fieldsList, ...visibleOverride };
   }));
 }
 
@@ -223,14 +258,16 @@ export async function crmNavigation(env: Env, workspaceId: string, objects: Meta
 /** Engine-backed actions from Twenty's standard command definitions. They call
  * the existing frontend command components and the authorized CRM API; these
  * are command metadata, never synthetic successful mutation responses. */
-export async function crmCommands(workspaceId: string): Promise<MetadataRow[]> {
+export async function crmCommands(workspaceId: string, canSendEmail = false): Promise<MetadataRow[]> {
   const definitions = [
     ['CREATE_NEW_RECORD', 'Create new {objectLabelSingular}', 'New {objectLabelSingular}', 'IconPlus', 'GLOBAL_OBJECT_CONTEXT', true, 'pageType == "INDEX_PAGE" and objectPermissions.canUpdateObjectRecords and not hasAnySoftDeleteFilterOnView and objectMetadataItem.isUICreatable and objectMetadataItem.isUIEditable'],
     ['DELETE_RECORDS', 'Delete {objectLabel}', 'Delete', 'IconTrash', 'RECORD_SELECTION', false, 'numberOfSelectedRecords >= 1 and not hasAnySoftDeleteFilterOnView and objectPermissions.canSoftDeleteObjectRecords and (isSelectAll or noneDefined(selectedRecords, "deletedAt"))'],
     ['RESTORE_RECORDS', 'Restore {objectLabel}', 'Restore', 'IconRefresh', 'RECORD_SELECTION', true, 'numberOfSelectedRecords >= 1 and (isSelectAll or everyDefined(selectedRecords, "deletedAt")) and objectPermissions.canSoftDeleteObjectRecords and (pageType == "RECORD_PAGE" or hasAnySoftDeleteFilterOnView)'],
     ['DESTROY_RECORDS', 'Permanently destroy {objectLabel}', 'Destroy', 'IconTrashX', 'RECORD_SELECTION', false, 'numberOfSelectedRecords >= 1 and objectPermissions.canDestroyObjectRecords and (isSelectAll or everyDefined(selectedRecords, "deletedAt")) and (pageType == "RECORD_PAGE" or hasAnySoftDeleteFilterOnView)'],
     ['UPDATE_MULTIPLE_RECORDS', 'Update {objectLabelPlural}', 'Update', 'IconEdit', 'RECORD_SELECTION', true, 'numberOfSelectedRecords >= 2 and objectPermissions.canUpdateObjectRecords'],
-    ['IMPORT_RECORDS', 'Import {objectLabelPlural}', 'Import', 'IconFileImport', 'GLOBAL_OBJECT_CONTEXT', false, 'pageType == "INDEX_PAGE" and objectPermissions.canCreateObjectRecords and objectMetadataItem.isUICreatable and objectMetadataItem.isUIEditable'],
+    ['EXPORT_RECORDS', 'Export {objectLabel}', 'Export', 'IconFileExport', 'RECORD_SELECTION', false, 'permissionFlags.EXPORT_CSV'],
+    ['IMPORT_RECORDS', 'Import {objectLabelPlural}', 'Import', 'IconFileImport', 'GLOBAL_OBJECT_CONTEXT', false, 'pageType == "INDEX_PAGE" and not hasAnySoftDeleteFilterOnView and permissionFlags.IMPORT_CSV'],
+    ['EXPORT_VIEW', 'Export View', 'Export', 'IconFileExport', 'GLOBAL_OBJECT_CONTEXT', false, 'pageType == "INDEX_PAGE" and permissionFlags.EXPORT_CSV'],
     ['CREATE_NEW_VIEW', 'Create View', 'Create View', 'IconLayout', 'GLOBAL_OBJECT_CONTEXT', false, 'pageType == "INDEX_PAGE" and not hasAnySoftDeleteFilterOnView'],
     ['SEE_DELETED_RECORDS', 'See deleted {objectLabelPlural}', 'Deleted {objectLabelPlural}', 'IconRotate2', 'GLOBAL_OBJECT_CONTEXT', false, 'pageType == "INDEX_PAGE" and not hasAnySoftDeleteFilterOnView'],
     ['HIDE_DELETED_RECORDS', 'Hide deleted {objectLabelPlural}', 'Hide deleted', 'IconEyeOff', 'GLOBAL_OBJECT_CONTEXT', false, 'pageType == "INDEX_PAGE" and hasAnySoftDeleteFilterOnView'],
@@ -238,12 +275,22 @@ export async function crmCommands(workspaceId: string): Promise<MetadataRow[]> {
     ['SEARCH_RECORDS_FALLBACK', 'Search', 'Search', 'IconSearch', 'FALLBACK', false, null],
     ['NAVIGATE_TO_NEXT_RECORD', 'Navigate to next {objectLabelSingular}', null, 'IconChevronDown', 'RECORD_SELECTION', true, 'pageType == "RECORD_PAGE" and not isInSidePanel'],
     ['NAVIGATE_TO_PREVIOUS_RECORD', 'Navigate to previous {objectLabelSingular}', null, 'IconChevronUp', 'RECORD_SELECTION', true, 'pageType == "RECORD_PAGE" and not isInSidePanel'],
+    ['MERGE_MULTIPLE_RECORDS', 'Merge {objectLabelPlural}', 'Merge', 'IconArrowMerge', 'RECORD_SELECTION', false, 'numberOfSelectedRecords >= 2 and numberOfSelectedRecords <= 9 and objectPermissions.canUpdateObjectRecords and objectPermissions.canSoftDeleteObjectRecords and not hasAnySoftDeleteFilterOnView'],
+    // Workflow actions: only on the Workflows object, for people who can edit workflows.
+    ['ACTIVATE_WORKFLOW', 'Activate workflow', 'Activate', 'IconPower', 'RECORD_SELECTION', true, 'numberOfSelectedRecords == 1 and objectPermissions.canUpdateObjectRecords and includesEvery(selectedRecords, "statuses", "DRAFT")', 'workflow'],
+    ['DEACTIVATE_WORKFLOW', 'Deactivate workflow', 'Deactivate', 'IconPlayerPause', 'RECORD_SELECTION', true, 'numberOfSelectedRecords == 1 and objectPermissions.canUpdateObjectRecords and includesEvery(selectedRecords, "statuses", "ACTIVE")', 'workflow'],
+    ['DISCARD_DRAFT_WORKFLOW', 'Discard draft', 'Discard draft', 'IconNoteOff', 'RECORD_SELECTION', false, 'numberOfSelectedRecords == 1 and objectPermissions.canUpdateObjectRecords and includesEvery(selectedRecords, "statuses", "DRAFT") and everyDefined(selectedRecords, "lastPublishedVersionId")', 'workflow'],
+    ['TEST_WORKFLOW', 'Test workflow', 'Test', 'IconPlayerPlay', 'RECORD_SELECTION', true, 'numberOfSelectedRecords == 1 and pageType == "RECORD_PAGE"', 'workflow'],
+    ['DUPLICATE_WORKFLOW', 'Duplicate workflow', 'Duplicate', 'IconCopy', 'RECORD_SELECTION', false, 'numberOfSelectedRecords == 1 and objectPermissions.canUpdateObjectRecords', 'workflow'],
+    // One record at a time: with several, every recipient would see all the other addresses in To.
+    ...canSendEmail ? [['COMPOSE_EMAIL', 'Compose email', 'Compose email', 'IconMail', 'RECORD_SELECTION', true, 'numberOfSelectedRecords == 1 and not isSelectAll and noneDefined(selectedRecords, "deletedAt") and (objectMetadataItem.nameSingular == "person" or objectMetadataItem.nameSingular == "company" or objectMetadataItem.nameSingular == "opportunity")']] : [],
   ];
-  return Promise.all(definitions.map(async ([engineComponentKey, label, shortLabel, icon, availabilityType, isPinned, conditionalAvailabilityExpression], position) => {
+  return Promise.all(definitions.map(async ([engineComponentKey, label, shortLabel, icon, availabilityType, isPinned, conditionalAvailabilityExpression, objectName], position) => {
     const id = await compatibilityId(`command:${workspaceId}:${engineComponentKey}`);
+    const availabilityObjectMetadataId = typeof objectName === 'string' ? await objectMetadataId(workspaceId, objectName) : null;
     return { __typename: 'CommandMenuItem', id, universalIdentifier: id, applicationId: null, workflowVersionId: null, frontComponentId: null,
       frontComponent: null, engineComponentKey, label, icon, shortLabel, position, isPinned, payload: null, hotKeys: null,
-      conditionalAvailabilityExpression, conditionalPinnedExpression: null, availabilityType, availabilityObjectMetadataId: null,
+      conditionalAvailabilityExpression, conditionalPinnedExpression: null, availabilityType, availabilityObjectMetadataId,
       navigationTargetObjectMetadataId: null, pageLayoutId: null, isActive: true };
   }));
 }

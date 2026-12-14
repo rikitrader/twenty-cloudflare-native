@@ -1,9 +1,11 @@
 // Pure helpers — no Cloudflare imports so vitest can load this file directly.
 
-/** backups/2026-07-10T2200.sql — lexicographic order == chronological order. */
-export function backupKey(d: Date): string {
+/** backups/2026-07-10T220013-<workflow instance>.sql — lexicographic order == chronological order,
+ * also after the older backups/2026-07-10T2200.sql names. The instance keeps two backups of the same
+ * moment from replacing each other, and a retried step on its own key. */
+export function backupKey(d: Date, instanceId: string): string {
   const iso = d.toISOString(); // 2026-07-10T22:00:13.123Z
-  return `backups/${iso.slice(0, 13)}${iso.slice(14, 16)}.sql`;
+  return `backups/${iso.slice(0, 19).replace(/(T\d\d):(\d\d):/, "$1$2")}-${instanceId}.sql`;
 }
 
 /** Newest key by lexicographic max; null when there are none. */
@@ -27,13 +29,31 @@ export function boundedReplicaCount(
  * Skip when there has been no traffic since the last backup — never wake a
  * sleeping container just to dump untouched (or worse, freshly-seeded) data.
  */
+/** Working copies a running backup reads from (see backup-snapshot.ts). Only this exact name is one:
+ * any other table that starts the same belongs to somebody, so it is kept and backed up. */
+export const STAGING_PREFIX = "_backup_";
+export const STAGING_TABLE = /^_backup_(\d{13})_[0-9a-f]{8}_\d+$/;
+
+/** Application tables only: SQLite's sqlite_* and D1's reserved _cf_* tables
+ * (D1 refuses reads of _cf_KV with SQLITE_AUTH) are never part of a snapshot. */
+export function isSnapshotTable(name: string): boolean {
+  return /^[A-Za-z0-9_]+$/.test(name) && !name.startsWith("sqlite_") && !name.startsWith("_cf_") && !STAGING_TABLE.test(name);
+}
+
+const BACKUP_FLOOR_MS = 24 * 60 * 60_000;
+
+/** A deployment is never left without a backup: the first run always takes
+ * one, and at least one is taken per day even when no activity is recorded
+ * (the native runtime does not write an activity marker on every mutation). */
 export function shouldSkipBackup(
   lastActivityIso: string | null,
   lastBackupIso: string | null,
+  nowMs = Date.now(),
 ): boolean {
-  if (!lastActivityIso) return true; // no traffic ever recorded
-  if (!lastBackupIso) return false; // activity exists, never backed up
-  return lastActivityIso <= lastBackupIso;
+  if (!lastBackupIso) return false; // never backed up
+  const lastBackupMs = Date.parse(lastBackupIso);
+  if (!Number.isFinite(lastBackupMs) || nowMs - lastBackupMs >= BACKUP_FLOOR_MS) return false;
+  return !lastActivityIso || lastActivityIso <= lastBackupIso;
 }
 
 /** Coalesce noisy status updates while still recording health transitions. */

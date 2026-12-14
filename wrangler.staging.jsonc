@@ -56,13 +56,13 @@
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "c881ca75b80141f1a581ae6b3015ff49"
+      "id": "00000000000000000000000000000017"
     }
   ],
   "kv_namespaces": [
     {
       "binding": "STATUS_KV",
-      "id": "566718ed5a4842f1bd1e44272a780aae"
+      "id": "00000000000000000000000000000018"
     }
   ],
   "r2_buckets": [
@@ -75,21 +75,14 @@
     {
       "binding": "OPS_DB",
       "database_name": "twenty-ops-enterprise-staging",
-      "database_id": "190a4dd0-8ffd-4d23-bafd-03f18fd144c5"
-    }
-  ],
-  "ratelimits": [
-    {
-      "name": "OPS_RATE_LIMITER",
-      "namespace_id": "2003",
-      "simple": { "limit": 60, "period": 60 }
+      "database_id": "00000000-0000-4000-8000-000000000016"
     }
   ],
   "send_email": [
     {
       "name": "OPS_ALERT_EMAIL",
-      "destination_address": "rikitrader@gmail.com",
-      "allowed_sender_addresses": ["twenty-alerts@sismo911.com"]
+      "destination_address": "owner@initech.example",
+      "allowed_sender_addresses": ["crm-alerts@initech.example"]
     }
   ],
   "queues": {
@@ -154,16 +147,16 @@
     "crons": ["*/15 * * * *"]
   },
   "vars": {
-    "SERVER_URL": "https://twenty-crm-enterprise-staging.rikitrader.workers.dev",
+    "SERVER_URL": "https://twenty-crm-enterprise-staging.example.workers.dev",
     "REDIS_BACKEND": "cloudflare",
     "CLOUDFLARE_PUBSUB_TRANSPORT": "poll",
     "CLOUDFLARE_QUEUE_DRAIN": "true",
     "CANARY_MODE": "true",
     "ACCESS_REQUIRED": "true",
-    "ACCESS_TEAM_DOMAIN": "https://rikitrader.cloudflareaccess.com",
-    "ACCESS_AUD": "2101f1f5dee401ced71f977bded46695ce4b05325e25a223c19c9cc4786f68ad",
-    "OPS_ALERT_FROM": "twenty-alerts@sismo911.com",
-    "OPS_ALERT_TO": "rikitrader@gmail.com",
+    "ACCESS_TEAM_DOMAIN": "https://example.cloudflareaccess.com",
+    "ACCESS_AUD": "0000000000000000000000000000000000000000000000000000000000000000",
+    "OPS_ALERT_FROM": "crm-alerts@initech.example",
+    "OPS_ALERT_TO": "owner@initech.example",
     "STORAGE_S3_NAME": "twenty-storage-enterprise-staging",
     "STORAGE_S3_REGION": "auto",
     "JOB_QUEUE_NAME": "twenty-jobs-enterprise-staging",

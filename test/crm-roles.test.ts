@@ -16,11 +16,13 @@ let env: Env;
 beforeEach(() => {
   db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON');
   for (const name of readdirSync(new URL('../migrations/', import.meta.url)).filter(name => name.endsWith('.sql')).sort()) db.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
-  const prepare = (sql: string) => ({ bind(...values: unknown[]) { const statement = db.prepare(sql); return { first: async () => statement.get(...values as never[]) ?? null, all: async () => ({ results: statement.all(...values as never[]) }), run: async () => ({ success: true, meta: statement.run(...values as never[]) }) }; } });
+  const prepare = (sql: string) => ({ bind(...values: unknown[]) { const statement = db.prepare(sql); return { first: async () => statement.get(...values as never[]) ?? null, all: async () => ({ results: statement.all(...values as never[]) }), run: async () => { if (!/\bRETURNING\b/i.test(sql)) return { success: true, meta: statement.run(...values as never[]) }; const results = statement.all(...values as never[]); return { success: true, results, meta: { changes: results.length } }; } }; } });
   env = { ACCESS_REQUIRED: 'true', CRM_DB: { prepare, batch: async (statements: {run:()=>Promise<unknown>}[]) => { db.exec('BEGIN'); try { const output=[]; for(const statement of statements) output.push(await statement.run()); db.exec('COMMIT'); return output; } catch(error){db.exec('ROLLBACK');throw error;} } } } as unknown as Env;
   db.prepare('INSERT INTO workspaces VALUES (?,?,?)').run(workspace,'Roles test',now);
   db.prepare('INSERT INTO native_users (id,email,password_hash,password_salt,created_at,updated_at) VALUES (?,?,?,?,?,?)').run(user,'roles@example.invalid','x','x',now,now);
   db.prepare("INSERT INTO workspace_members VALUES (?,?,'owner','active',?)").run(workspace,subject,now);
+  // A second owner, so assigning the test subject a custom role keeps the workspace's final owner.
+  db.prepare("INSERT INTO workspace_members VALUES (?,'user:second-owner','owner','active',?)").run(workspace,now);
   db.prepare('INSERT INTO native_sessions VALUES (?,?,?,?,?,?,NULL)').run(session,workspace,subject,now,now,'2099-01-01T00:00:00.000Z');
   db.prepare('INSERT INTO contacts (id,workspace_id,first_name,last_name,created_at,updated_at) VALUES (?,?,?,?,?,?)').run(crypto.randomUUID(),workspace,'Hidden','Person',now,now);
 });

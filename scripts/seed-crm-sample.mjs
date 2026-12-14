@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 
 export const SEED_KEY = 'twenty-demo-2026-09-v1';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -38,7 +39,7 @@ export function seedSql(workspaceId,ownerSubject) {
 }
 
 // CLI dry-run is the default; production writes require --apply --remote.
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const args=process.argv.slice(2);
   const value=flag=>args[args.indexOf(flag)+1];
   const workspace=args.includes('--workspace')?value('--workspace'):'';

@@ -6,7 +6,7 @@ interface ProbeEnv {
 }
 
 const TARGET_ORIGIN =
-  "https://twenty-crm-redis-free-canary.rikitrader.workers.dev";
+  "https://twenty-crm-redis-free-canary.example.workers.dev";
 const MAX_BODY_BYTES = 64 * 1024;
 
 function authorized(request: Request, token: string | undefined): boolean {

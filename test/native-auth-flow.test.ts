@@ -19,7 +19,7 @@ beforeEach(() => {
       run: async () => ({ success:true, meta:statement.run(...values as never[]) }),
     };
   } });
-  env = { ACCESS_REQUIRED:'true', CRM_DB:{ prepare, batch:async (statements: {run:()=>Promise<unknown>}[]) => {
+  env = { ACCESS_REQUIRED:'true', ALLOW_PUBLIC_SIGNUP:'true', CRM_DB:{ prepare, batch:async (statements: {run:()=>Promise<unknown>}[]) => {
     db.exec('BEGIN');
     try { const results = []; for (const s of statements) results.push(await s.run()); db.exec('COMMIT'); return results; }
     catch(error) { db.exec('ROLLBACK'); throw error; }
@@ -47,7 +47,84 @@ it('persists signup, accepts the correct password, and establishes an authorized
   expect(await current.json()).toMatchObject({data:{currentUser:{email:'native-test@example.invalid'}}});
   const login = (await post('GetLoginTokenFromCredentials', 'mutation GetLoginTokenFromCredentials { getLoginTokenFromCredentials { loginToken { token expiresAt __typename } __typename } }', {email:'native-test@example.invalid',password:'Local regression test 123!'}))!;
   expect(login.status).toBe(200);
-  expect(await login.json()).toMatchObject({data:{getLoginTokenFromCredentials:{loginToken:{token:expect.any(String)}}}});
+  const loginBody = await login.json() as any;
+  expect(loginBody).toMatchObject({data:{getLoginTokenFromCredentials:{loginToken:{token:expect.any(String)}}}});
+
+  const exchanged = (await post(
+    'getAuthTokensFromLoginToken',
+    'mutation getAuthTokensFromLoginToken($loginToken: String!) { getAuthTokensFromLoginToken(loginToken: $loginToken) { tokens { accessOrWorkspaceAgnosticToken { token expiresAt } refreshToken { token expiresAt } } } }',
+    {loginToken:loginBody.data.getLoginTokenFromCredentials.loginToken.token},
+  ))!;
+  expect(exchanged.status).toBe(200);
+  expect(exchanged.headers.get('set-cookie')).toContain(`twenty_session=${loginBody.data.getLoginTokenFromCredentials.loginToken.token}`);
+  expect(await exchanged.json()).toMatchObject({data:{getAuthTokensFromLoginToken:{tokens:{
+    accessOrWorkspaceAgnosticToken:{token:expect.any(String),expiresAt:expect.any(String)},
+    refreshToken:{token:expect.any(String),expiresAt:expect.any(String)},
+  }}}});
+});
+
+it('lets an authenticated user create and enter another isolated workspace', async () => {
+  const created = (await signup())!;
+  const original = await created.json() as any;
+  const firstWorkspaceId = original.data.signUpInNewWorkspace.workspace.id;
+  const cookie = created.headers.get('set-cookie')!.split(';')[0];
+
+  const availability = (await post(
+    'CheckWorkspaceSubdomainAvailability',
+    'query CheckWorkspaceSubdomainAvailability($subdomain:String!) { checkWorkspaceSubdomainAvailability(subdomain:$subdomain) { isValid available suggestedSubdomain suggestedSubdomains } }',
+    { subdomain: 'campaign-operations' },
+    cookie,
+  ))!;
+  expect(await availability.json()).toEqual({data:{checkWorkspaceSubdomainAvailability:{
+    isValid:true,available:true,suggestedSubdomain:'campaign-operations',suggestedSubdomains:[],
+  }}});
+
+  const second = (await post(
+    'SignUpInNewWorkspace',
+    'mutation SignUpInNewWorkspace($input:SignUpInNewWorkspaceInput) { signUpInNewWorkspace(input:$input) { loginToken { token expiresAt __typename } workspace { id displayName workspaceUrls { subdomainUrl customUrl __typename } __typename } } }',
+    { input: { displayName: 'Campaign Operations', subdomain: 'campaign-operations' } },
+    cookie,
+  ))!;
+  expect(second.status).toBe(200);
+  const body = await second.json() as any;
+  const secondWorkspaceId = body.data.signUpInNewWorkspace.workspace.id;
+  expect(secondWorkspaceId).not.toBe(firstWorkspaceId);
+  expect(body.data.signUpInNewWorkspace.workspace.displayName).toBe('Campaign Operations');
+  expect((db.prepare('SELECT COUNT(*) AS count FROM native_users').get() as {count:number}).count).toBe(1);
+  expect((db.prepare('SELECT COUNT(*) AS count FROM workspaces').get() as {count:number}).count).toBe(2);
+  expect((db.prepare("SELECT COUNT(*) AS count FROM workspace_members WHERE identity_subject=(SELECT 'user:' || id FROM native_users LIMIT 1) AND status='active'").get() as {count:number}).count).toBe(2);
+  expect((db.prepare('SELECT subdomain FROM workspace_subdomains WHERE workspace_id=?').get(secondWorkspaceId) as {subdomain:string}).subdomain).toBe('campaign-operations');
+
+  const secondCookie = second.headers.get('set-cookie')!.split(';')[0];
+  const current = (await post('GetCurrentUser', 'query GetCurrentUser { currentUser { currentWorkspace { id displayName } currentUserWorkspace { permissionFlags } availableWorkspaces { availableWorkspacesForSignIn { id } } } }', {}, secondCookie, secondWorkspaceId))!;
+  const currentBody = await current.json() as any;
+  expect(currentBody.data.currentUser.currentWorkspace).toMatchObject({id:secondWorkspaceId,displayName:'Campaign Operations'});
+  expect(currentBody.data.currentUser.availableWorkspaces.availableWorkspacesForSignIn.map((item:any)=>item.id)).toEqual([firstWorkspaceId,secondWorkspaceId]);
+  expect(currentBody.data.currentUser.availableWorkspaces.availableWorkspacesForSignIn.every((item:any)=>typeof item.loginToken==='string'&&item.loginToken.length>=16)).toBe(true);
+  expect(currentBody.data.currentUser.currentUserWorkspace.permissionFlags).toEqual(expect.arrayContaining(['API_KEYS_AND_WEBHOOKS','AI','WORKFLOWS','IMPORT_CSV','EXPORT_CSV']));
+  expect(currentBody.data.currentUser.currentUserWorkspace.objectsPermissions).toEqual(expect.arrayContaining([expect.objectContaining({canCreateObjectRecords:true})]));
+
+  const firstWorkspaceToken = currentBody.data.currentUser.availableWorkspaces.availableWorkspacesForSignIn.find((item:any)=>item.id===firstWorkspaceId).loginToken;
+  const switched = (await handleGraphql(new Request('https://crm.example.test/graphql', {
+    method:'POST',
+    headers:{'content-type':'application/json',cookie:secondCookie,authorization:`Bearer ${firstWorkspaceToken}`,'x-workspace-id':firstWorkspaceId},
+    body:JSON.stringify({operationName:'GetCurrentUser',query:'query GetCurrentUser { currentUser { currentWorkspace { id displayName } } }',variables:{}}),
+  }),env))!;
+  expect(switched.status).toBe(200);
+  expect(await switched.json()).toMatchObject({data:{currentUser:{currentWorkspace:{id:secondWorkspaceId,displayName:'Campaign Operations'}}}});
+
+  const duplicate = (await post('SignUpInNewWorkspace', 'mutation SignUpInNewWorkspace($input:SignUpInNewWorkspaceInput) { signUpInNewWorkspace(input:$input) { workspace { id } } }', {input:{displayName:'Duplicate',subdomain:'campaign-operations'}}, cookie))!;
+  expect(duplicate.status).toBe(409);
+  expect((db.prepare('SELECT COUNT(*) AS count FROM workspaces').get() as {count:number}).count).toBe(2);
+});
+
+it('denies unauthenticated additional-workspace creation and returns the exact creation-defaults contract', async () => {
+  const denied = (await post('SignUpInNewWorkspace', 'mutation SignUpInNewWorkspace($input:SignUpInNewWorkspaceInput) { signUpInNewWorkspace(input:$input) { workspace { id } } }', {input:{displayName:'Unauthorized',subdomain:'unauthorized'}}))!;
+  expect(denied.status).toBe(400);
+  expect((db.prepare('SELECT COUNT(*) AS count FROM workspaces').get() as {count:number}).count).toBe(0);
+
+  const defaults = (await post('GetWorkspaceCreationDefaults', 'query GetWorkspaceCreationDefaults { getWorkspaceCreationDefaults { displayName subdomain } }', {}))!;
+  expect(await defaults.json()).toMatchObject({data:{getWorkspaceCreationDefaults:{displayName:'',subdomain:''}}});
 });
 
 it('renews, selectively revokes, and signs out native sessions without false success', async () => {
@@ -162,7 +239,7 @@ it('returns authenticated metadata connections and checks workspace membership b
   const query = 'query ObjectMetadataItems { objects { edges { node { id __typename } } } }';
   const response = (await post('ObjectMetadataItems', query, {}, cookie))!;
   const body = await response.json() as any;
-  expect(body.data.objects.edges.filter(({node}:any)=>!node.isSystem)).toHaveLength(4);
+  expect(body.data.objects.edges.filter(({node}:any)=>!node.isSystem)).toHaveLength(7);
   for (const {node} of body.data.objects.edges.filter(({node}:any)=>!node.isSystem)) {
     expect(node.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(node.__typename).toBe('Object');
@@ -246,4 +323,15 @@ it('rolls back registration if the invitation is revoked between lookup and comm
   expect(response.status).toBe(409);
   expect(db.prepare('SELECT * FROM native_users').all()).toEqual([]);
   expect(db.prepare('SELECT * FROM workspace_members').all()).toEqual([]);
+});
+
+it('rejects anonymous self-service sign-up unless the deployment opts in', async () => {
+  delete (env as {ALLOW_PUBLIC_SIGNUP?:string}).ALLOW_PUBLIC_SIGNUP;
+  const vars = {email:'stranger@example.invalid', password:'Local regression test 123!'};
+  for (const op of ['SignUp', 'SignUpInNewWorkspace', 'SignUpInWorkspace']) {
+    const response = (await post(op, `mutation ${op} { __typename }`, vars))!;
+    expect(response.status).toBe(403);
+  }
+  expect(db.prepare('SELECT COUNT(*) AS n FROM native_users').get()).toEqual({n:0});
+  expect(db.prepare('SELECT COUNT(*) AS n FROM workspaces').get()).toEqual({n:0});
 });

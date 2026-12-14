@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 
 const sha256File = async (path) => {
   const hash = createHash('sha256');
@@ -80,7 +80,7 @@ for (let index = 2; index < process.argv.length; index += 1) {
   args.set(item.slice(2), !next || next.startsWith('--') ? true : process.argv[++index]);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const report = await auditCutoverInputs({ extract: args.get('extract'), bundle: args.get('bundle'), attachments: args.get('attachments') });
   console.log(JSON.stringify(report, null, 2));
   if (!report.ready) process.exitCode = 2;

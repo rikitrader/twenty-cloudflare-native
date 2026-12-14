@@ -38,8 +38,8 @@ describe("operations alerting", () => {
     const env = {
       INTERNAL_SERVICE_TOKEN: "internal",
       OPS_ALERT_EMAIL: { send },
-      OPS_ALERT_FROM: "twenty-alerts@sismo911.com",
-      OPS_ALERT_TO: "rikitrader@gmail.com",
+      OPS_ALERT_FROM: "crm-alerts@initech.example",
+      OPS_ALERT_TO: "owner@initech.example",
       JOBS_QUEUE: {
         metrics: vi
           .fn()
@@ -63,7 +63,7 @@ describe("operations alerting", () => {
     expect(send).toHaveBeenCalledOnce();
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
-        to: "rikitrader@gmail.com",
+        to: "owner@initech.example",
         subject: "[HIGH] Twenty Cloudflare operations alert",
       }),
     );
@@ -75,8 +75,8 @@ describe("operations alerting", () => {
     const alerts = await sendOperationsAlertTest(
       {
         OPS_ALERT_EMAIL: { send },
-        OPS_ALERT_FROM: "twenty-alerts@sismo911.com",
-        OPS_ALERT_TO: "rikitrader@gmail.com",
+        OPS_ALERT_FROM: "crm-alerts@initech.example",
+        OPS_ALERT_TO: "owner@initech.example",
       } as unknown as Env,
       new Date("2026-07-25T00:11:00.000Z").getTime(),
     );
@@ -90,5 +90,15 @@ describe("operations alerting", () => {
         subject: "[TEST][CRITICAL] Twenty Cloudflare operations alert",
       }),
     );
+  });
+
+  it("wraps the ACME deployment's alert in the shared kit layout and keeps the text part", async () => {
+    const send = vi.fn().mockResolvedValue({ messageId: "email-test" });
+    await sendOperationsAlertTest({ OPS_ALERT_EMAIL: { send }, OPS_ALERT_FROM: "crm-alerts@acme.example", OPS_ALERT_TO: "ops@example.com", BRAND_ID: "acme", BRAND_NAME: "ACME CRM", BRAND_KIT: "true" } as unknown as Env);
+    const mail = send.mock.calls[0][0];
+    expect(mail.html).toContain("https://acme.example/brand/logo/acme-logo-black-480w.png");
+    expect(mail.html).toContain("Your licence line");
+    expect(mail.text).toContain("This is an isolated canary delivery test.");
+    expect(mail.text).toContain("Your licence line");
   });
 });

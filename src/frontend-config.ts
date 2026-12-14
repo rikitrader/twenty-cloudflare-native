@@ -1,6 +1,9 @@
+import type { Env } from './types';
 import { frontendDomain } from './frontend-domain';
 
-export function frontendClientConfig(url: URL) {
+export function frontendClientConfig(url: URL, env: Partial<Env> = {}) {
+  const google = Boolean(env.GOOGLE_OAUTH_CLIENT_ID && env.GOOGLE_OAUTH_CLIENT_SECRET && env.INTEGRATION_ENCRYPTION_KEY);
+  const microsoft = Boolean(env.MICROSOFT_OAUTH_CLIENT_ID && env.MICROSOFT_OAUTH_CLIENT_SECRET && env.INTEGRATION_ENCRYPTION_KEY);
   return {
     appVersion: "cloudflare-native",
     authProviders: { google: false, magicLink: false, password: true, microsoft: false, sso: [] },
@@ -13,16 +16,17 @@ export function frontendClientConfig(url: URL) {
     isAttachmentPreviewEnabled: true, sentry: { environment: null, release: null, dsn: null, tracesSampleRate: 0 },
     captcha: { provider: null, siteKey: null }, api: { mutationMaximumAffectedRecords: 1000 },
     onboarding: null, canManageFeatureFlags: false, publicFeatureFlags: [],
-    isCookieSessionEnabled: true, isMicrosoftMessagingEnabled: false,
-    isMicrosoftCalendarEnabled: false, isGoogleMessagingEnabled: false,
-    isGoogleCalendarEnabled: false, isConfigVariablesInDbEnabled: true,
+    isCookieSessionEnabled: true, isMicrosoftMessagingEnabled: microsoft,
+    isMicrosoftCalendarEnabled: microsoft, isGoogleMessagingEnabled: google,
+    isGoogleCalendarEnabled: google, isConfigVariablesInDbEnabled: true,
     isImapSmtpCaldavEnabled: false, isEmailingDomainInDemoMode: false,
     allowRequestsToTwentyIcons: false, calendarBookingPageId: null,
     isBookCallOnboardingStepEnabled: false, isCompanyEnrichmentEnabled: false,
     isCloudflareIntegrationEnabled: true, isClickHouseConfigured: false,
     isWorkspaceSchemaDDLLocked: false, isOnboardingAiChatEnabled: true,
-    // This is the authoritative production deployment. Twenty renders its
-    // non-production warning for every value except PRODUCTION.
-    enterpriseInstanceType: "PRODUCTION", maintenance: null,
+    // Twenty's EnterpriseInstanceType enum is serialized as the lowercase
+    // string "production". The uppercase enum key is not a valid wire value
+    // and causes the client to render the non-production warning.
+    enterpriseInstanceType: "production", maintenance: null,
   };
 }

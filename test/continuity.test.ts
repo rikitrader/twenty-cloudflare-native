@@ -28,9 +28,46 @@ it('requires actual seven-day elapsed time and resets the clean window on failur
     const at=new Date(start+index*15*60_000).toISOString();
     insert.run(`sample-${index}`,at,'version',1,1,0,0,'{}',1,'{}');
   }
-  let response=await operationalContinuityStatus(env);let body=await response.json() as any;
+  const completedAt=start+672*15*60_000;
+  let response=await operationalContinuityStatus(env,completedAt);let body=await response.json() as any;
   expect(body).toMatchObject({ready:true,status:'passed',consecutivePassedSamples:673,durationMs:604800000});
+  expect(await (await operationalContinuityStatus(env,completedAt+30*60_000)).json()).toMatchObject({ready:true});
+  for(const now of [completedAt+30*60_000+1,completedAt-1]) {
+    expect(await (await operationalContinuityStatus(env,now)).json()).toMatchObject({ready:false,status:'collecting',latestSampleFresh:false});
+  }
   insert.run('failure',new Date(start+673*15*60_000).toISOString(),'version',1,1,1,0,'{}',0,'{}');
   response=await operationalContinuityStatus(env);body=await response.json() as any;
   expect(body).toMatchObject({ready:false,status:'collecting',consecutivePassedSamples:0});
+});
+
+it('recovers from a large observation gap only after a new complete seven-day window',async()=>{
+  const insert=ops.prepare('INSERT INTO operational_continuity_samples VALUES (?,?,?,?,?,?,?,?,?,?)');
+  const start=Date.parse('2026-11-01T00:00:00.000Z');
+  insert.run('old',new Date(start).toISOString(),'version',1,1,0,0,'{}',1,'{}');
+  const restartedAt=start+60*60_000;
+  insert.run('new-0',new Date(restartedAt).toISOString(),'version',1,1,0,0,'{}',1,'{}');
+  expect(await (await operationalContinuityStatus(env,restartedAt)).json()).toMatchObject({ready:false,consecutivePassedSamples:1,durationMs:0});
+  for(let index=1;index<673;index++) {
+    insert.run(`new-${index}`,new Date(restartedAt+index*15*60_000).toISOString(),'version',1,1,0,0,'{}',1,'{}');
+  }
+  expect(await (await operationalContinuityStatus(env,restartedAt+604800000)).json()).toMatchObject({ready:true,consecutivePassedSamples:673,durationMs:604800000});
+});
+
+it('passes a native-session deployment that lists only the providers it runs, and still reports Access truthfully',async()=>{
+  const native={...env,ACCESS_TEAM_DOMAIN:undefined,ACCESS_AUD:undefined,CONTINUITY_REQUIRED_PROVIDERS:'ai,email,webhooks'} as unknown as Env;
+  const sample=await collectOperationalContinuity(native,Date.parse('2026-10-26T00:00:00.000Z'));
+  expect(sample.passed).toBe(true);
+  expect(sample.providers.access).toMatchObject({configured:false,evidence:'missing_access_configuration'});
+  expect(sample.detail.requiredProviders).toEqual(['ai','email','webhooks']);
+});
+
+it('fails a sample when a required provider is missing or unknown, and defaults to requiring Access',async()=>{
+  const noWebhooks={...env,WEBHOOK_TOKEN:undefined,CONTINUITY_REQUIRED_PROVIDERS:'ai,email,webhooks'} as unknown as Env;
+  expect((await collectOperationalContinuity(noWebhooks)).passed).toBe(false);
+  const unknown={...env,CONTINUITY_REQUIRED_PROVIDERS:'ai,email,telepathy'} as unknown as Env;
+  expect((await collectOperationalContinuity(unknown)).passed).toBe(false);
+  const defaulted={...env,ACCESS_TEAM_DOMAIN:undefined} as unknown as Env;
+  const sample=await collectOperationalContinuity(defaulted);
+  expect(sample.passed).toBe(false);
+  expect(sample.detail.requiredProviders).toEqual(['ai','email','access','webhooks']);
 });

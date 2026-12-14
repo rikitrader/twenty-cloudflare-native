@@ -8,6 +8,7 @@ import {
 
 describe("backup integrity manifest", () => {
   const sha256 = "ab".repeat(32);
+  const recoveryPoints = [{ database: "CRM_DB" as const, bookmark: "0001", capturedAt: "2026-07-25T12:00:00.000Z", consistency: "single-transaction" as const, tables: 1, rows: 1, foreignKeyViolations: 0 }];
 
   it("binds a logical dump to its size and digest", () => {
     const manifest = createBackupManifest({
@@ -15,7 +16,9 @@ describe("backup integrity manifest", () => {
       key: "backups/2026-07-25T1200.sql",
       bytes: 4096,
       sha256,
+      recoveryPoints,
     });
+    expect(manifest.recovery).toEqual({ points: recoveryPoints, crossDatabaseAtomic: false });
     expect(manifest.artifact).toEqual({
       key: "backups/2026-07-25T1200.sql",
       bytes: 4096,
@@ -45,7 +48,17 @@ describe("backup integrity manifest", () => {
         key: "backups/a.sql",
         bytes: 0,
         sha256,
+        recoveryPoints,
       }),
     ).toThrow("requires bytes");
+    expect(() =>
+      createBackupManifest({
+        createdAt: "2026-07-25T12:00:00.000Z",
+        key: "backups/a.sql",
+        bytes: 1,
+        sha256,
+        recoveryPoints: [],
+      }),
+    ).toThrow("requires a recovery point");
   });
 });

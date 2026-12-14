@@ -197,11 +197,17 @@ describe("job failure ledger", () => {
 
 describe("job failure operations API", () => {
   it("fails closed when the operations token is missing or wrong", async () => {
+    const missing = await handleJobFailureOperations(
+      new Request("https://example.test/_ops/job-failures"),
+      { OPS_TOKEN: "ops-secret" } as Env,
+    );
+    expect(missing?.status).toBe(403);
     const response = await handleJobFailureOperations(
       operationsRequest("/_ops/job-failures", { token: "wrong" }),
       { OPS_TOKEN: "ops-secret" } as Env,
     );
-    expect(response?.status).toBe(401);
+    // A wrong bearer no longer yields a legacy identity, so it is refused at the identity check.
+    expect(response?.status).toBe(403);
     expect(response?.headers.get("cache-control")).toBe("no-store");
     expect(response?.headers.get("x-content-type-options")).toBe("nosniff");
     expect(response?.headers.get("referrer-policy")).toBe("no-referrer");

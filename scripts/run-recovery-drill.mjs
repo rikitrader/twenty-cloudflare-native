@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 
 const PROBE_CONFIG = "wrangler.staging-probe.jsonc";
 const PROBE_URL =
-  "https://twenty-enterprise-staging-probe.rikitrader.workers.dev";
+  "https://twenty-enterprise-staging-probe.example.workers.dev";
 const R2_BUCKET = "twenty-storage-enterprise-staging";
 const POSTGRES_IMAGE =
   "postgres@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15";
