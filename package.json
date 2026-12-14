@@ -85,7 +85,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "cron-parser": "^5.10.2",
+    "cron-parser": "^5.10.7",
     "jose": "^6.2.13",
     "pg": "^8.23.1"
   },
