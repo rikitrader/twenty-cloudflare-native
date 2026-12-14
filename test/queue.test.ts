@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { handleWebhook } from "../src/queue";
+import { handleWebhook, isEventsQueue } from "../src/queue";
 import type { Env } from "../src/types";
 
 function webhookEnv(send = vi.fn()): Env {
@@ -60,4 +60,11 @@ describe("handleWebhook", () => {
   });
 
   it('rejects expired signatures and replay attempts outside the window',async()=>{const raw=JSON.stringify({event:'company.created',data:{id:1}}),timestamp=String(Math.floor((Date.now()-3600_000)/1000)),auth=await signed(raw,timestamp),send=vi.fn();const response=await handleWebhook(new Request('https://example.com/webhooks/twenty',{method:'POST',headers:{'x-twenty-webhook-timestamp':timestamp,'x-twenty-webhook-signature':auth.signature},body:raw}),webhookEnv(send));expect(response.status).toBe(401);expect(send).not.toHaveBeenCalled();});
+});
+
+describe("isEventsQueue", () => {
+  it("routes every deployment's CRM event queue to the event consumer, never its jobs or DLQs", () => {
+    for (const name of ["twenty-events", "acme-crm-events", "globex-crm-events"]) expect(isEventsQueue(name)).toBe(true);
+    for (const name of ["twenty-jobs", "acme-crm-jobs", "globex-crm-jobs-dlq", "acme-crm-events-dlq", "twenty-jobs-dlq"]) expect(isEventsQueue(name)).toBe(false);
+  });
 });

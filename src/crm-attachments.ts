@@ -1,3 +1,4 @@
+import { crmFileLinkGuard, liveTargetGuard, syncAttachmentLinks } from './crm-file-access';
 import type { Env } from './types';
 import { crmCanAccessRecord, crmPermissions } from './crm-records';
 
@@ -15,8 +16,8 @@ const targetFields = {
   targetCompanyId: ['company', 'companies'],
   targetOpportunityId: ['opportunity', 'opportunities'],
   targetActivityId: ['activity', 'activities'],
-  targetTaskId: ['task', 'activities'],
-  targetNoteId: ['note', 'activities'],
+  targetTaskId: ['task', 'crm_tasks'],
+  targetNoteId: ['note', 'crm_notes'],
 } as const;
 const cap = (value: string) => value[0].toUpperCase() + value.slice(1);
 const extension = (filename: string): string => {
@@ -47,9 +48,40 @@ const attachment = (row: Row): Row => {
   };
 };
 const selection = `SELECT a.*, f.filename FROM crm_attachments a JOIN crm_files f ON f.id=a.file_id AND f.workspace_id=a.workspace_id`;
-const policyObject = (targetType: string) => targetType === 'task' || targetType === 'note' ? 'activity' : targetType;
-const targetAllowed = (env: Env, workspaceId: string, role: string, actor: string, targetType: string, targetId: string, right: 'read'|'update' = 'read') =>
-  crmCanAccessRecord(env, workspaceId, role, policyObject(targetType), actor, targetId, right);
+// Tasks and notes live in crm_tasks/crm_notes and carry object permissions only (no row policies).
+export const targetAllowed = async (env: Env, workspaceId: string, role: string, actor: string, targetType: string, targetId: string, right: 'read'|'update' = 'read') => {
+  if (targetType !== 'task' && targetType !== 'note') return crmCanAccessRecord(env, workspaceId, role, targetType, actor, targetId, right);
+  if (!(await crmPermissions(env, workspaceId, role, targetType))[right]) return false;
+  return Boolean(await env.CRM_DB!.prepare(`SELECT 1 FROM crm_${targetType}s WHERE workspace_id=? AND id=? AND deleted_at IS NULL`).bind(workspaceId, targetId).first());
+};
+
+/** Changing an attachment needs update access to its record. When that record was destroyed nobody
+ * can have it, so an owner or admin may still trash and destroy the attachment, and nothing else. */
+const orphanCleanup = async (env: Env, workspaceId: string, role: string, row: Row): Promise<boolean> => {
+  const table = Object.values(targetFields).find(([type]) => type === row.target_type)?.[1];
+  return (role === 'owner' || role === 'admin') && Boolean(table) && !await env.CRM_DB!.prepare(`SELECT 1 FROM ${table} WHERE workspace_id=? AND id=?`).bind(workspaceId, row.target_id).first();
+};
+
+/** A cursor names the row itself, so files added or removed between two pages never shift the next one. */
+const cursor = (row: Row) => btoa(JSON.stringify({ v: 2, createdAt: row.created_at, id: row.id }));
+const cursorRow = (value: unknown): { createdAt: string; id: string } | null => {
+  if (typeof value !== 'string' || value.length > 500) return null;
+  try { const data = JSON.parse(atob(value)); return data.v === 2 && typeof data.createdAt === 'string' && typeof data.id === 'string' ? data : null; } catch { return null; }
+};
+type Page = { limit: number; offset: number; backward: boolean; edge: { createdAt: string; id: string } | null };
+/** Same paging variables as the record FindMany in crm-records.ts; a string is the refusal message. */
+const pageWindow = (query: string, variables: Vars): Page | string => {
+  const limit = Number(variables.first ?? variables.last ?? variables.limit ?? 100);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200) return 'Page size must be between 1 and 200';
+  const offset = Number(variables.offset ?? 0);
+  if (!Number.isInteger(offset) || offset < 0 || offset > 1_000_000) return 'Invalid offset';
+  const after = variables.after ?? (/before\s*:/.test(query) ? undefined : variables.lastCursor);
+  const before = variables.before ?? (/before\s*:/.test(query) ? variables.lastCursor : undefined);
+  if (after && before) return 'Cannot combine forward and backward cursors';
+  const edge = after || before ? cursorRow(after || before) : null;
+  if ((after || before) && !edge) return 'Invalid cursor';
+  return { limit, offset, backward: Boolean(before) || !after && (variables.last !== undefined || /last\s*:/.test(query)), edge };
+};
 
 export async function crmAttachments(operation: string, query: string, variables: Vars, env: Env, workspaceId: string, role: string, actor: string): Promise<Response | null> {
   const action = operation.match(/^(FindMany|FindOne|CreateOne|UpdateOne|DeleteOne|RestoreOne|DestroyOne)Attachments?$/i)?.[1];
@@ -67,9 +99,19 @@ export async function crmAttachments(operation: string, query: string, variables
       if (targets.length !== 1) return Response.json({ errors: [{ message: 'An attachment target filter is required' }] }, { status: 400 });
       const [field, [targetType]] = targets[0]; const targetId = String((filter[field] as Record<string, unknown>).eq);
       if (!await targetAllowed(env, workspaceId, role, actor, targetType, targetId)) return Response.json({ errors: [{ message: 'Attachment target not found' }] }, { status: 404 });
-      const rows = await env.CRM_DB!.prepare(`${selection} WHERE a.workspace_id=? AND a.target_type=? AND a.target_id=? AND a.deleted_at IS NULL ORDER BY a.created_at DESC LIMIT 100`).bind(workspaceId, targetType, targetId).all<Row>();
-      const nodes = rows.results.map(attachment);
-      return success({ __typename: 'AttachmentConnection', nodes, edges: nodes.map((node, index) => ({ node, cursor: btoa(String(index)) })), totalCount: nodes.length, pageInfo: { hasNextPage: false, hasPreviousPage: false, startCursor: nodes.length ? btoa('0') : null, endCursor: nodes.length ? btoa(String(nodes.length - 1)) : null } });
+      const count = await env.CRM_DB!.prepare('SELECT COUNT(*) AS count FROM crm_attachments a JOIN crm_files f ON f.id=a.file_id AND f.workspace_id=a.workspace_id WHERE a.workspace_id=? AND a.target_type=? AND a.target_id=? AND a.deleted_at IS NULL').bind(workspaceId, targetType, targetId).first<{ count: number }>();
+      const totalCount = Number(count?.count ?? 0);
+      const page = pageWindow(query, variables);
+      if (typeof page === 'string') return Response.json({ errors: [{ message: page, extensions: { code: 'BAD_USER_INPUT' } }] }, { status: 400 });
+      const { limit, offset, backward, edge } = page;
+      // Newest first, id breaks ties. A backward page is read from its far end and turned around.
+      const beyond = edge ? `AND (a.created_at${backward ? '>' : '<'}? OR a.created_at=? AND a.id${backward ? '<' : '>'}?)` : '';
+      const rows = (await env.CRM_DB!.prepare(`${selection} WHERE a.workspace_id=? AND a.target_type=? AND a.target_id=? AND a.deleted_at IS NULL ${beyond} ORDER BY a.created_at ${backward ? 'ASC, a.id DESC' : 'DESC, a.id ASC'} LIMIT ? OFFSET ?`).bind(workspaceId, targetType, targetId, ...(edge ? [edge.createdAt, edge.createdAt, edge.id] : []), limit + 1, offset).all<Row>()).results;
+      const more = rows.length > limit, skipped = Boolean(edge) || offset > 0;
+      if (more) rows.pop();
+      if (backward) rows.reverse();
+      const edges = rows.map(row => ({ node: attachment(row), cursor: cursor(row) }));
+      return success({ __typename: 'AttachmentConnection', nodes: edges.map(({ node }) => node), edges, totalCount, pageInfo: { hasNextPage: backward ? skipped : more, hasPreviousPage: backward ? more : skipped, startCursor: edges[0]?.cursor ?? null, endCursor: edges.at(-1)?.cursor ?? null } });
     }
     if (action === 'FindOne') {
       if (typeof id !== 'string') return Response.json({ errors: [{ message: 'Attachment ID is required' }] }, { status: 400 });
@@ -83,26 +125,24 @@ export async function crmAttachments(operation: string, query: string, variables
       const targets = Object.entries(targetFields).filter(([field]) => typeof input[field] === 'string' && input[field]);
       if (!name || name.length > 255 || files.length !== 1 || !fileId || targets.length !== 1) return Response.json({ errors: [{ message: 'A name, one committed file, and one target are required' }] }, { status: 400 });
       const [targetFieldName, [targetType, table]] = targets[0]; const targetId = String(input[targetFieldName]);
-      const file = await env.CRM_DB!.prepare('SELECT filename FROM crm_files WHERE workspace_id=? AND id=?').bind(workspaceId, fileId).first<{filename:string}>();
       const target = await env.CRM_DB!.prepare(`SELECT id FROM ${table} WHERE workspace_id=? AND id=? AND deleted_at IS NULL`).bind(workspaceId, targetId).first();
-      if (!file || !target) return Response.json({ errors: [{ message: 'The file or attachment target is not available in this workspace' }] }, { status: 400 });
+      if (!target) return Response.json({ errors: [{ message: 'The file or attachment target is not available in this workspace' }] }, { status: 400 });
       if (!await targetAllowed(env, workspaceId, role, actor, targetType, targetId, 'update')) return Response.json({ errors: [{ message: 'Attachment target not found' }] }, { status: 404 });
-      if ((targetType === 'task' || targetType === 'note')) {
-        const typed = await env.CRM_DB!.prepare('SELECT id FROM activities WHERE workspace_id=? AND id=? AND type=? AND deleted_at IS NULL').bind(workspaceId, targetId, targetType).first();
-        if (!typed) return Response.json({ errors: [{ message: `The target is not a ${targetType}` }] }, { status: 400 });
-      }
+      const guard = await crmFileLinkGuard(env, workspaceId, role, actor, fileId);
+      if (!guard) return Response.json({ errors: [{ message: 'The file or attachment target is not available in this workspace' }] }, { status: 400 });
       const attachmentId = crypto.randomUUID(); const now = new Date().toISOString();
       await env.CRM_DB!.batch([
+        guard, liveTargetGuard(env, workspaceId, table, targetId),
         env.CRM_DB!.prepare('INSERT INTO crm_attachments (id,workspace_id,file_id,name,target_type,target_id,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)').bind(attachmentId, workspaceId, fileId, name, targetType, targetId, actor, now, now),
-        env.CRM_DB!.prepare('INSERT OR IGNORE INTO crm_file_links (file_id,workspace_id,record_type,record_id,created_at) VALUES (?,?,?,?,?)').bind(fileId, workspaceId, targetType === 'person' ? 'contact' : targetType === 'task' || targetType === 'note' ? 'activity' : targetType, targetId, now),
+        ...syncAttachmentLinks(env, workspaceId, fileId),
       ]);
       const row = await env.CRM_DB!.prepare(`${selection} WHERE a.workspace_id=? AND a.id=?`).bind(workspaceId, attachmentId).first<Row>();
       return success(attachment(row!));
     }
     if (typeof id !== 'string' || !id) return Response.json({ errors: [{ message: 'Attachment ID is required' }] }, { status: 400 });
     const existing = await env.CRM_DB!.prepare(`${selection} WHERE a.workspace_id=? AND a.id=?`).bind(workspaceId, id).first<Row>();
-    if (!existing || !await targetAllowed(env, workspaceId, role, actor, existing.target_type, existing.target_id)) return Response.json({ errors: [{ message: 'Attachment not found' }] }, { status: 404 });
-    const now = new Date().toISOString();
+    if (!existing || !await targetAllowed(env, workspaceId, role, actor, existing.target_type, existing.target_id, 'update') && !(required === 'delete' && await orphanCleanup(env, workspaceId, role, existing))) return Response.json({ errors: [{ message: 'Attachment not found' }] }, { status: 404 });
+    const now = new Date().toISOString(), links = syncAttachmentLinks(env, workspaceId, existing.file_id);
     if (action === 'UpdateOne') {
       const input = inputFor(variables); const name = input.name === undefined ? existing.name : typeof input.name === 'string' ? input.name.trim() : '';
       const fileInput = Array.isArray(input.file) && object(input.file[0]) ? input.file[0] : null;
@@ -110,13 +150,14 @@ export async function crmAttachments(operation: string, query: string, variables
       await env.CRM_DB!.prepare('UPDATE crm_attachments SET name=?,updated_at=? WHERE workspace_id=? AND id=? AND deleted_at IS NULL').bind(name, now, workspaceId, id).run();
     } else if (action === 'DeleteOne') {
       if (existing.deleted_at) return Response.json({ errors: [{ message: 'Attachment is already deleted' }] }, { status: 409 });
-      await env.CRM_DB!.prepare('UPDATE crm_attachments SET deleted_at=?,updated_at=? WHERE workspace_id=? AND id=? AND deleted_at IS NULL').bind(now, now, workspaceId, id).run();
+      await env.CRM_DB!.batch([env.CRM_DB!.prepare('UPDATE crm_attachments SET deleted_at=?,updated_at=? WHERE workspace_id=? AND id=? AND deleted_at IS NULL').bind(now, now, workspaceId, id), ...links]);
     } else if (action === 'RestoreOne') {
       if (!existing.deleted_at) return Response.json({ errors: [{ message: 'Attachment is not deleted' }] }, { status: 409 });
-      await env.CRM_DB!.prepare('UPDATE crm_attachments SET deleted_at=NULL,updated_at=? WHERE workspace_id=? AND id=? AND deleted_at IS NOT NULL').bind(now, workspaceId, id).run();
+      const table = Object.values(targetFields).find(([type]) => type === existing.target_type)![1];
+      await env.CRM_DB!.batch([liveTargetGuard(env, workspaceId, table, existing.target_id), env.CRM_DB!.prepare('UPDATE crm_attachments SET deleted_at=NULL,updated_at=? WHERE workspace_id=? AND id=? AND deleted_at IS NOT NULL').bind(now, workspaceId, id), ...links]);
     } else {
       if (!existing.deleted_at) return Response.json({ errors: [{ message: 'Move the attachment to trash before destroying it' }] }, { status: 400 });
-      await env.CRM_DB!.prepare('DELETE FROM crm_attachments WHERE workspace_id=? AND id=? AND deleted_at IS NOT NULL').bind(workspaceId, id).run();
+      await env.CRM_DB!.batch([...links, env.CRM_DB!.prepare('DELETE FROM crm_attachments WHERE workspace_id=? AND id=? AND deleted_at IS NOT NULL').bind(workspaceId, id)]);
       return success(attachment(existing));
     }
     const changed = await env.CRM_DB!.prepare(`${selection} WHERE a.workspace_id=? AND a.id=?`).bind(workspaceId, id).first<Row>();

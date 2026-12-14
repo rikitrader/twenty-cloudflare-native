@@ -3,6 +3,7 @@ import {
   backupKey,
   pickLatest,
   shouldSkipBackup,
+  isSnapshotTable,
   bearerAuthorized,
   parseWebhookEvent,
   sanitizedErrorMessage,
@@ -15,9 +16,10 @@ import {
 
 describe("backupKey", () => {
   it("produces sortable timestamped keys", () => {
-    const key = backupKey(new Date("2026-07-10T22:05:13.123Z"));
-    expect(key).toBe("backups/2026-07-10T2205.sql");
-    const later = backupKey(new Date("2026-07-10T23:00:00.000Z"));
+    const key = backupKey(new Date("2026-07-10T22:05:13.123Z"), "run-1");
+    expect(key).toBe("backups/2026-07-10T220513-run-1.sql");
+    expect(key > "backups/2026-07-10T2205.sql").toBe(true); // the older name of the same minute
+    const later = backupKey(new Date("2026-07-10T23:00:00.000Z"), "a");
     expect(later > key).toBe(true);
   });
 });
@@ -46,17 +48,28 @@ describe("boundedReplicaCount", () => {
 });
 
 describe("shouldSkipBackup", () => {
-  it("skips when idle since last backup or when no activity ever", () => {
-    expect(shouldSkipBackup(null, null)).toBe(true);
-    expect(
-      shouldSkipBackup("2026-07-10T10:00:00Z", "2026-07-10T11:00:00Z"),
-    ).toBe(true);
+  const now = Date.parse("2026-07-10T13:00:00Z");
+  it("always takes the first backup, even with no recorded activity", () => {
+    expect(shouldSkipBackup(null, null, now)).toBe(false);
+    expect(shouldSkipBackup("2026-07-10T12:00:00Z", null, now)).toBe(false);
+  });
+  it("skips while a recent backup covers all recorded activity", () => {
+    expect(shouldSkipBackup(null, "2026-07-10T11:00:00Z", now)).toBe(true);
+    expect(shouldSkipBackup("2026-07-10T10:00:00Z", "2026-07-10T11:00:00Z", now)).toBe(true);
   });
   it("runs when there is activity newer than the last backup", () => {
-    expect(shouldSkipBackup("2026-07-10T12:00:00Z", null)).toBe(false);
-    expect(
-      shouldSkipBackup("2026-07-10T12:00:00Z", "2026-07-10T11:00:00Z"),
-    ).toBe(false);
+    expect(shouldSkipBackup("2026-07-10T12:00:00Z", "2026-07-10T11:00:00Z", now)).toBe(false);
+  });
+  it("takes at least one backup a day and never trusts an unreadable timestamp", () => {
+    expect(shouldSkipBackup(null, "2026-07-09T12:59:59Z", now)).toBe(false);
+    expect(shouldSkipBackup(null, "not-a-date", now)).toBe(false);
+  });
+});
+
+describe("isSnapshotTable", () => {
+  it("snapshots application tables but never SQLite or D1 internal tables", () => {
+    for (const name of ["_backup_contacts", "_backup_1700000000000_ab_0", "native_users", "d1_migrations", "backups", "calendar_sync_outbox"]) expect(isSnapshotTable(name)).toBe(true);
+    for (const name of ["_backup_1700000000000_0123abcd_0", "_cf_KV", "_cf_METADATA", "sqlite_sequence", "sqlite_stat1", "bad name", 'x"y']) expect(isSnapshotTable(name)).toBe(false);
   });
 });
 

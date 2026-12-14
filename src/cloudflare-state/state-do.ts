@@ -1002,12 +1002,28 @@ export class TwentyState extends DurableObject<Env> {
     return result;
   }
 
+  /** Also true when already running: the holder's last settled call may have been lost. */
   async markJobExecutionStarted(
     input: JobExecutionStartedInput,
   ): Promise<boolean> {
     const result = this.ctx.storage.sql.exec(
       `UPDATE job_executions SET status = 'running'
-       WHERE job_id = ? AND status = 'reserved' AND owner = ?`,
+       WHERE job_id = ? AND status IN ('reserved', 'running') AND owner = ?
+         AND lease_expires_at > ?`,
+      input.jobId,
+      input.owner,
+      Date.now(),
+    );
+    return result.rowsWritten > 0;
+  }
+
+  /** The external result is stored, so a crash from here on may rerun the job. */
+  async markJobExecutionSettled(
+    input: JobExecutionStartedInput,
+  ): Promise<boolean> {
+    const result = this.ctx.storage.sql.exec(
+      `UPDATE job_executions SET status = 'reserved'
+       WHERE job_id = ? AND status = 'running' AND owner = ?`,
       input.jobId,
       input.owner,
     );

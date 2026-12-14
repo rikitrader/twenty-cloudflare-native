@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
-const endpoint = String(process.env.TWENTY_ENDPOINT ?? 'https://twenty-crm.observatorio-publico.workers.dev').replace(/\/$/, '');
+const endpoint = String(process.env.TWENTY_ENDPOINT ?? 'https://crm.initech.example').replace(/\/$/, '');
 const clean = value => String(value).replace(/\u001b\[[0-9;]*m/g, '');
 const quote = value => `'${String(value).replaceAll("'", "''")}'`;
 

@@ -13,8 +13,7 @@ const inventory = JSON.parse(read('docs/GRAPHQL-OPERATION-INVENTORY.json'));
 const findings = [];
 const requireSource = (condition, message) => { if (!condition) findings.push(message); };
 
-requireSource(!/UpdateWorkspace\|ActivateWorkspace/.test(graphql), 'ActivateWorkspace is still aliased to workspace update');
-requireSource(/Workspace activation state is not implemented/.test(graphql), 'ActivateWorkspace does not fail closed');
+requireSource(/workspaceLifecycle\(op/.test(graphql), 'Workspace lifecycle mutations do not use the authorized lifecycle service');
 requireSource(/workflow could not be durably queued/.test(graphql), 'workflow queue failure can be reported as accepted');
 requireSource(/password reset token was already consumed/.test(graphql), 'password reset mutation lacks an atomic consumption result');
 requireSource(/duplicate workflow receipt is unavailable/.test(workflowWebhook) && /SELECT status FROM native_workflow_runs/.test(workflowWebhook), 'duplicate workflow webhooks do not return authoritative durable state');

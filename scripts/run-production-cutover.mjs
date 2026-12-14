@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 const CONFIG = "wrangler.jsonc";
 const APPROVAL = "CUTOVER_APPROVAL_REQUIRED";
 const BASE_URL = (
-  process.env.PRODUCTION_URL ?? "https://twenty-crm.rikitrader.workers.dev"
+  process.env.PRODUCTION_URL ?? "https://twenty-crm.example.workers.dev"
 ).replace(/\/$/, "");
 const EVIDENCE_PATH = "docs/evidence/g13-production-cutover.json";
 

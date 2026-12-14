@@ -20,6 +20,16 @@ type Sample = {
 };
 
 const count = (value: unknown) => Number((value as { count?: unknown } | null)?.count ?? 0);
+const DEFAULT_REQUIRED_PROVIDERS = ['ai', 'email', 'access', 'webhooks'];
+
+/** Providers this deployment must have before a sample can pass. A deployment
+ * whose identity boundary is native sessions (no Cloudflare Access app) lists
+ * only what it actually runs, so the gate reports real failures instead of a
+ * permanent red on a provider it never uses. Unknown names fail closed. */
+export function requiredContinuityProviders(env: Env): string[] {
+  const listed = (env.CONTINUITY_REQUIRED_PROVIDERS ?? '').split(',').map(name => name.trim()).filter(Boolean);
+  return listed.length ? listed : DEFAULT_REQUIRED_PROVIDERS;
+}
 
 export async function collectOperationalContinuity(env: Env, now = Date.now()): Promise<Sample> {
   const sampledAt = new Date(now).toISOString();
@@ -47,15 +57,16 @@ export async function collectOperationalContinuity(env: Env, now = Date.now()): 
     microsoft: { configured: Boolean(env.MICROSOFT_OAUTH_CLIENT_ID && env.MICROSOFT_OAUTH_CLIENT_SECRET && env.INTEGRATION_ENCRYPTION_KEY), evidence: env.MICROSOFT_OAUTH_CLIENT_ID && env.MICROSOFT_OAUTH_CLIENT_SECRET && env.INTEGRATION_ENCRYPTION_KEY ? 'oauth_credentials_and_encryption_key' : 'not_configured' },
     billing: { configured: Boolean(env.BILLING_PROVIDER_ENABLED === 'true' && env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET), evidence: env.BILLING_PROVIDER_ENABLED === 'true' && env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET ? 'stripe_credentials' : 'disabled' },
   };
-  const requiredProvidersReady = ['ai', 'email', 'access', 'webhooks'].every(name => providers[name].configured);
+  const requiredProviders = requiredContinuityProviders(env);
+  const requiredProvidersReady = requiredProviders.every(name => providers[name]?.configured === true);
   const passed = crmD1Ok && opsD1Ok && newQuarantinedJobs === 0 && staleOutboxEvents === 0 && requiredProvidersReady;
-  const sample: Sample = { id: crypto.randomUUID(), sampledAt, workerVersion: env.CF_VERSION_METADATA?.id ?? null, crmD1Ok, opsD1Ok, newQuarantinedJobs, staleOutboxEvents, providers, passed, detail: { errors, requiredProviders: ['ai','email','access','webhooks'] } };
+  const sample: Sample = { id: crypto.randomUUID(), sampledAt, workerVersion: env.CF_VERSION_METADATA?.id ?? null, crmD1Ok, opsD1Ok, newQuarantinedJobs, staleOutboxEvents, providers, passed, detail: { errors, requiredProviders } };
   await env.OPS_DB.prepare('INSERT OR IGNORE INTO operational_continuity_samples (id,sampled_at,worker_version,crm_d1_ok,ops_d1_ok,new_quarantined_jobs,stale_outbox_events,providers_json,passed,detail_json) VALUES (?,?,?,?,?,?,?,?,?,?)')
     .bind(sample.id,sampledAt,sample.workerVersion,Number(crmD1Ok),Number(opsD1Ok),newQuarantinedJobs,staleOutboxEvents,JSON.stringify(providers),Number(passed),JSON.stringify(sample.detail)).run();
   return sample;
 }
 
-export async function operationalContinuityStatus(env: Env): Promise<Response> {
+export async function operationalContinuityStatus(env: Env, now = Date.now()): Promise<Response> {
   const rows = await env.OPS_DB.prepare('SELECT sampled_at as sampledAt,passed,worker_version as workerVersion,crm_d1_ok as crmD1Ok,ops_d1_ok as opsD1Ok,new_quarantined_jobs as newQuarantinedJobs,stale_outbox_events as staleOutboxEvents,providers_json as providers FROM operational_continuity_samples ORDER BY sampled_at DESC LIMIT ?').bind(REQUIRED_SAMPLES + 32).all<Record<string, unknown>>();
   const ordered = [...rows.results].reverse();
   let window: Record<string, unknown>[] = [];
@@ -67,7 +78,9 @@ export async function operationalContinuityStatus(env: Env): Promise<Response> {
   }
   const first = window[0]; const last = window.at(-1);
   const durationMs = first && last ? Math.max(0,Date.parse(String(last.sampledAt))-Date.parse(String(first.sampledAt))) : 0;
-  const ready = window.length >= REQUIRED_SAMPLES && durationMs >= REQUIRED_DURATION_MS;
+  const latestSampleAgeMs = last ? now - Date.parse(String(last.sampledAt)) : null;
+  const latestSampleFresh = latestSampleAgeMs !== null && Number.isFinite(latestSampleAgeMs) && latestSampleAgeMs >= 0 && latestSampleAgeMs <= MAX_GAP_MS;
+  const ready = latestSampleFresh && window.length >= REQUIRED_SAMPLES && durationMs >= REQUIRED_DURATION_MS;
   const latest = rows.results[0];
-  return Response.json({ gate:'operational-continuity',status:ready?'passed':'collecting',ready,requiredSamples:REQUIRED_SAMPLES,consecutivePassedSamples:window.length,requiredDurationMs:REQUIRED_DURATION_MS,durationMs,maxAllowedGapMs:MAX_GAP_MS,windowStartedAt:first?.sampledAt??null,lastSampledAt:last?.sampledAt??null,latest:latest?{...latest,providers:JSON.parse(String(latest.providers??'{}'))}:null },{headers:{'cache-control':'no-store'}});
+  return Response.json({ gate:'operational-continuity',status:ready?'passed':'collecting',ready,latestSampleAgeMs,latestSampleFresh,requiredSamples:REQUIRED_SAMPLES,consecutivePassedSamples:window.length,requiredDurationMs:REQUIRED_DURATION_MS,durationMs,maxAllowedGapMs:MAX_GAP_MS,windowStartedAt:first?.sampledAt??null,lastSampledAt:last?.sampledAt??null,latest:latest?{...latest,providers:JSON.parse(String(latest.providers??'{}'))}:null },{headers:{'cache-control':'no-store'}});
 }

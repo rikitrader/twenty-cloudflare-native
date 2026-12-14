@@ -1,0 +1,73 @@
+{
+  // LOCAL-ONLY e2e config. Mirrors wrangler.acme.jsonc bindings that `wrangler dev --local` can emulate.
+  // compatibility_date pinned to the newest date wrangler 4.134 workerd supports (prod uses 2026-10-12).
+  // No account_id, no routes, no remote services, no Workers AI (needs a remote session). send_email has no `remote`, so miniflare
+  // only writes each message to a local temp file and nothing is delivered.
+  // Never deploy with this file: scripts/e2e-clickthrough.sh refuses to run anything but `dev`/`d1 --local`.
+  "name": "acme-crm-e2e-local",
+  "main": "../../src/index-native.ts",
+  "compatibility_date": "2026-09-24",
+  "workers_dev": false,
+  "assets": { "directory": "../../frontend", "binding": "ASSETS", "run_worker_first": true },
+  "durable_objects": { "bindings": [
+    { "name": "STATE_DO", "class_name": "TwentyState" },
+    { "name": "SCHEDULER_DO", "class_name": "TwentyScheduler" },
+    { "name": "PUBSUB_DO", "class_name": "TwentyPubSub" }
+  ] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TwentyState", "TwentyScheduler", "TwentyPubSub"] }],
+  "kv_namespaces": [{ "binding": "STATUS_KV", "id": "e2e-local-status-kv" }],
+  "r2_buckets": [{ "binding": "STORAGE", "bucket_name": "e2e-local-storage" }],
+  "d1_databases": [
+    { "binding": "OPS_DB", "database_name": "e2e-ops", "database_id": "00000000-0000-4000-8000-000000000002", "migrations_dir": "../../migrations" },
+    { "binding": "CRM_DB", "database_name": "e2e-crm", "database_id": "00000000-0000-4000-8000-000000000003", "migrations_dir": "../../migrations" }
+  ],
+  "queues": {
+    "producers": [
+      { "binding": "EVENTS_QUEUE", "queue": "e2e-events" },
+      { "binding": "JOBS_QUEUE", "queue": "e2e-jobs" },
+      { "binding": "JOBS_DLQ", "queue": "e2e-jobs-dlq" }
+    ],
+    "consumers": [
+      { "queue": "e2e-events", "max_retries": 3 },
+      { "queue": "e2e-jobs", "max_batch_size": 10, "max_batch_timeout": 1, "max_retries": 3 },
+      { "queue": "e2e-jobs-dlq", "max_batch_size": 10, "max_batch_timeout": 5, "max_retries": 1 }
+    ]
+  },
+  "send_email": [{ "name": "CRM_EMAIL" }],
+  "workflows": [
+    { "binding": "BACKUP_WF", "name": "e2e-backup", "class_name": "BackupWorkflow" },
+    { "binding": "CRM_EXPORT_WF", "name": "e2e-export", "class_name": "CrmExportWorkflow" },
+    { "binding": "CRM_IMPORT_WF", "name": "e2e-import", "class_name": "CrmImportWorkflow" }
+  ],
+  "vars": {
+    "D1_NATIVE_MODE": "true",
+    "BRAND_ID": "acme",
+    "BRAND_NAME": "ACME CRM",
+    "BRAND_ORGANIZATION": "Acme Inc.",
+    "BRAND_DESCRIPTION": "Acme Inc. CRM",
+    "BRAND_LANG": "en",
+    "BRAND_THEME_COLOR": "#c8102e",
+    "BRAND_KIT": "true",
+    "BRAND_LOCALE": "en-US",
+    "AUTO_PROVISION_ACCESS_MEMBERS": "false",
+    "SERVER_URL": "https://127.0.0.1:8789",
+    "REDIS_BACKEND": "cloudflare",
+    "CLOUDFLARE_PUBSUB_TRANSPORT": "poll",
+    "CLOUDFLARE_QUEUE_DRAIN": "true",
+    // Native sessions + API keys boundary, same as production; no Access app.
+    "ACCESS_REQUIRED": "true",
+    // Hub SSO off locally so native password sign-up/sign-in works.
+    "HUB_REQUIRED": "false",
+    // Lets the harness create the owner via the native SignUp flow (prod keeps this off).
+    "ALLOW_PUBLIC_SIGNUP": "true",
+    "HUB_PROJECT": "acme",
+    "OPS_RATE_LIMIT_PER_MINUTE": "100000",
+    "HUB_LOGIN_URL": "https://hub.example.invalid/login",
+    "CRM_EMAIL_FROM": "noreply@example.invalid",
+    "STORAGE_S3_NAME": "e2e-local-storage",
+    "STORAGE_S3_REGION": "auto",
+    "JOB_DLQ_NAME": "e2e-jobs-dlq",
+    "WEBHOOK_ALLOWED_HOSTS": "crm.acme.example,n8n.acme.example",
+    "BILLING_PROVIDER_ENABLED": "false"
+  }
+}

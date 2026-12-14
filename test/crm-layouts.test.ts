@@ -32,18 +32,22 @@ const toInput = (layout: Record<string, any>) => ({ name: layout.name, type: lay
       configuration: widget.configuration, position: widget.position,
     })) })) });
 
-it('supplies four record pages with real editable Fields widgets and four creation forms', async () => {
+it('supplies record pages (Fields, relation cards, Tasks/Notes/Files; workflows get their flow) and creation forms', async () => {
   const layouts = await defaultCrmLayouts(env, workspace);
   const objects = await crmMetadata(env, workspace);
-  expect(layouts).toHaveLength(8);
+  // person, company, opportunity, activity, task, note, workflow, workflowVersion, workflowRun pages + six creation forms
+  expect(layouts).toHaveLength(15);
   for (const layout of layouts) {
     expect(layout.__typename).toBe('PageLayout');
-    expect(objects.find(object => object.id === layout.objectMetadataId)?.isSystem).toBe(false);
-    expect(layout.tabs[0]).toMatchObject({ __typename: 'PageLayoutTab', pageLayoutId: layout.id, isActive: true, layoutMode: 'VERTICAL_LIST' });
+    const object = objects.find(object => object.id === layout.objectMetadataId)!;
+    expect(object.isSystem === false || ['workflowVersion', 'workflowRun'].includes(object.nameSingular)).toBe(true);
+    const flow = layout.type === 'RECORD_PAGE' && ['workflow', 'workflowVersion', 'workflowRun'].includes(object.nameSingular);
+    expect(layout.tabs[0]).toMatchObject({ __typename: 'PageLayoutTab', pageLayoutId: layout.id, isActive: true, layoutMode: flow ? 'CANVAS' : 'VERTICAL_LIST' });
     const widget = layout.tabs[0].widgets[0];
     expect(widget).toMatchObject({ __typename: 'PageLayoutWidget', pageLayoutTabId: layout.tabs[0].id, isActive: true,
-      position: { __typename: 'PageLayoutWidgetVerticalListPosition', layoutMode: 'VERTICAL_LIST', index: 0 } });
-    if (layout.type === 'RECORD_PAGE') expect(widget.configuration).toMatchObject({ __typename: 'FieldsConfiguration', configurationType: 'FIELDS', viewId: null, shouldAllowUserToSeeHiddenFields: true });
+      position: flow ? { __typename: 'PageLayoutWidgetCanvasPosition', layoutMode: 'CANVAS' } : { __typename: 'PageLayoutWidgetVerticalListPosition', layoutMode: 'VERTICAL_LIST', index: 0 } });
+    if (flow) expect(widget.type).toMatch(/^WORKFLOW/);
+    else if (layout.type === 'RECORD_PAGE') expect(widget.configuration).toMatchObject({ __typename: 'FieldsConfiguration', configurationType: 'FIELDS', viewId: null, shouldAllowUserToSeeHiddenFields: true });
     else {
       const fieldIds = objects.find(object => object.id === layout.objectMetadataId)!.fieldsList.filter((field: any) => field.writability === 'OPEN').map((field: any) => field.id);
       expect(layout.tabs[0].widgets.every((field: any) => field.configuration.__typename === 'FormFieldConfiguration' && fieldIds.includes(field.configuration.fieldMetadataId))).toBe(true);
@@ -54,11 +58,11 @@ it('supplies four record pages with real editable Fields widgets and four creati
 
 it('matches actual FindAll and FindOne query contracts and never returns other tenants layout IDs', async () => {
   const all = await request('FindAllRecordPageLayouts');
-  expect(all.data.getPageLayouts).toHaveLength(4);
+  expect(all.data.getPageLayouts).toHaveLength(9);
   const id = all.data.getPageLayouts[0].id;
   expect((await request('FindOnePageLayout', { id })).data.getPageLayout.id).toBe(id);
   expect((await request('FindOnePageLayoutType', { id })).data.getPageLayout.type).toBe('RECORD_PAGE');
-  expect((await request('FindAllRecordFormPageLayouts')).data.getPageLayouts).toHaveLength(4);
+  expect((await request('FindAllRecordFormPageLayouts')).data.getPageLayouts).toHaveLength(6);
   expect((await request('FindOnePageLayout', { id }, owner, other)).status).toBe(404);
 });
 
@@ -71,7 +75,14 @@ it('persists validated layout edits and resets them using generated GraphQL enve
   expect(saved.status).toBe(200);
   expect(saved.data.updatePageLayoutWithTabsAndWidgets.tabs[0]).toMatchObject({ title: 'Contact details', __typename: 'PageLayoutTab' });
   expect((await request('FindOnePageLayout', { id: layout.id })).data.getPageLayout.name).toBe('Edited details');
-  expect((await request('ResetPageLayoutToDefault', { id: layout.id })).data.resetPageLayoutToDefault.tabs[0].title).toBe('Details');
+  expect((await request('ResetPageLayoutToDefault', { id: layout.id })).data.resetPageLayoutToDefault.tabs[0].title).toBe('Home');
+
+  const changedAgain = toInput(layout);
+  changedAgain.tabs[0].title = 'Changed tab';
+  await request('UpdatePageLayoutWithTabsAndWidgets', { id: layout.id, input: changedAgain });
+  const resetTab = await request('ResetPageLayoutTabToDefault', { id: layout.tabs[0].id });
+  expect(resetTab.data.resetPageLayoutTabToDefault.title).toBe('Home');
+  expect((await request('FindOnePageLayout', { id: layout.id })).data.getPageLayout.tabs[0].title).toBe('Home');
   expect((await request('FindOnePageLayout', { id: layout.id })).data.getPageLayout.name).toBe(layout.name);
 });
 
@@ -80,6 +91,7 @@ it('requires owner/admin for layout changes and leaves configuration untouched w
   const member = { subject: 'user:member', role: 'member' };
   expect((await request('UpdatePageLayoutWithTabsAndWidgets', { id: layout.id, input: toInput(layout) }, member)).status).toBe(403);
   expect((await request('ResetPageLayoutToDefault', { id: layout.id }, member)).status).toBe(403);
+  expect((await request('ResetPageLayoutTabToDefault', { id: layout.tabs[0].id }, member)).status).toBe(403);
   expect((await request('UpdatePageLayoutWithTabsAndWidgets', { id: layout.id, input: toInput(layout) }, owner, other)).status).toBe(404);
   expect(db.prepare('SELECT count(*) AS count FROM workspace_settings').get()).toMatchObject({ count: 0 });
 });
@@ -105,7 +117,7 @@ it('validates creation-form field ownership and preserves legacy records without
   expect((await request('UpdatePageLayoutWithTabsAndWidgets', { id: layout.id, input })).status).toBe(400);
   db.prepare('INSERT INTO workspace_settings (workspace_id,setting_key,value_json,updated_at,updated_by) VALUES (?,?,?,?,?)')
     .run(workspace, 'pageLayouts', '[{"id":"legacy-invalid","tabs":[]}]', '2026-01-01', owner.subject);
-  expect(await crmLayouts(env, workspace)).toHaveLength(8);
+  expect(await crmLayouts(env, workspace)).toHaveLength(15);
   expect(db.prepare("SELECT value_json FROM workspace_settings WHERE setting_key='pageLayouts'").get()).toMatchObject({ value_json: '[{"id":"legacy-invalid","tabs":[]}]' });
 });
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { writeFile } from 'node:fs/promises';
 
-const endpoint = process.env.G3_STATUS_URL ?? 'https://twenty-crm.observatorio-publico.workers.dev/_status/g3';
+const endpoint = process.env.G3_STATUS_URL ?? 'https://crm.initech.example/_status/g3';
 const response = await fetch(endpoint, { headers: { accept: 'application/json' } });
 if (!response.ok) throw new Error(`G3 status returned HTTP ${response.status}`);
 const status = await response.json();

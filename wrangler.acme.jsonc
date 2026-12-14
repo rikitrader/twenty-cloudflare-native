@@ -1,0 +1,106 @@
+{
+  // ACME CRM (Acme Inc.) at https://crm.acme.example. Isolated from Initech and Globex:
+  // own D1, KV, R2, Queues, Workflows and DO namespaces. Deploy: npm run patch:twenty && npx wrangler deploy -c wrangler.acme.jsonc
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "acme-crm",
+  "account_id": "00000000000000000000000000000000",
+  "main": "src/index-native.ts",
+  "compatibility_date": "2026-10-12",
+  // Served only on its custom domain: no *.workers.dev or preview origins that bypass zone rules.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "crm.acme.example", "custom_domain": true }],
+  "secrets": { "required": ["CALENDAR_SYNC_SECRET", "INTEGRATION_ENCRYPTION_KEY", "INTERNAL_SERVICE_TOKEN", "WEBHOOK_TOKEN", "OUTBOUND_WEBHOOK_SECRET"] },
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  "assets": { "directory": "./frontend", "binding": "ASSETS", "run_worker_first": true },
+  "send_email": [
+    { "name": "CRM_EMAIL", "allowed_sender_addresses": ["noreply@acme.example"] },
+    { "name": "OPS_ALERT_EMAIL", "destination_address": "owner@initech.example", "allowed_sender_addresses": ["crm-alerts@acme.example"] }
+  ],
+  "durable_objects": { "bindings": [
+    { "name": "STATE_DO", "class_name": "TwentyState" },
+    { "name": "SCHEDULER_DO", "class_name": "TwentyScheduler" },
+    { "name": "PUBSUB_DO", "class_name": "TwentyPubSub" }
+  ] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TwentyState", "TwentyScheduler", "TwentyPubSub"] }],
+  "kv_namespaces": [{ "binding": "STATUS_KV", "id": "00000000000000000000000000000022" }],
+  "r2_buckets": [{ "binding": "STORAGE", "bucket_name": "acme-crm-storage" }],
+  // Signed two-way sync with this project's own calendar (calendar.acme.example); never another project's.
+  "services": [
+    { "binding": "CALENDAR_SERVICE", "service": "acme-calendar" },
+    // Project hub (project-hub repo): SSO verification over RPC, no shared secret.
+    { "binding": "HUB", "service": "acme-hub", "entrypoint": "HubRpc" }
+  ],
+  "ai": { "binding": "AI" },
+  "d1_databases": [
+    { "binding": "OPS_DB", "database_name": "acme-crm-ops", "database_id": "00000000-0000-4000-8000-000000000019", "migrations_dir": "migrations" },
+    { "binding": "CRM_DB", "database_name": "acme-crm", "database_id": "00000000-0000-4000-8000-000000000020", "migrations_dir": "migrations" }
+  ],
+  "queues": {
+    "producers": [
+      { "binding": "EVENTS_QUEUE", "queue": "acme-crm-events" },
+      { "binding": "JOBS_QUEUE", "queue": "acme-crm-jobs" },
+      { "binding": "JOBS_DLQ", "queue": "acme-crm-jobs-dlq" }
+    ],
+    "consumers": [
+      { "queue": "acme-crm-events", "max_retries": 3, "dead_letter_queue": "acme-crm-events-dlq" },
+      { "queue": "acme-crm-jobs", "max_batch_size": 10, "max_batch_timeout": 1, "max_retries": 10, "max_concurrency": 5, "dead_letter_queue": "acme-crm-jobs-dlq" },
+      { "queue": "acme-crm-jobs-dlq", "max_batch_size": 10, "max_batch_timeout": 5, "max_retries": 10, "max_concurrency": 2 },
+      { "queue": "acme-crm-events-dlq", "max_batch_size": 10, "max_batch_timeout": 5, "max_retries": 100, "max_concurrency": 2 }
+    ]
+  },
+  "workflows": [
+    { "binding": "BACKUP_WF", "name": "acme-crm-backup", "class_name": "BackupWorkflow" },
+    { "binding": "CRM_EXPORT_WF", "name": "acme-crm-export", "class_name": "CrmExportWorkflow" },
+    { "binding": "CRM_IMPORT_WF", "name": "acme-crm-import", "class_name": "CrmImportWorkflow" }
+  ],
+  "triggers": { "crons": ["* * * * *", "*/15 * * * *", "0 * * * *"] },
+  "vars": {
+    "D1_NATIVE_MODE": "true",
+    // Product identity for this deployment (src/branding.ts); icons and tokens are the acme-brand kit vendored at frontend/brand/acme/brand/ (re-sync with ~/projects/acme-brand/scripts/sync.sh frontend/brand/acme).
+    "FORM_INTAKE_WORKSPACE_ID": "00000000-0000-4000-8000-000000000021",
+    "BRAND_ID": "acme",
+    "BRAND_NAME": "ACME CRM",
+    "BRAND_ORGANIZATION": "Acme Inc.",
+    "BRAND_DESCRIPTION": "Acme Inc. CRM",
+    "BRAND_LANG": "en",
+    "BRAND_THEME_COLOR": "#c8102e",
+    "BRAND_KIT": "true",
+    "BRAND_LOCALE": "en-US",
+    "AUTO_PROVISION_ACCESS_MEMBERS": "false",
+    "AI_MODEL": "@cf/meta/llama-3.1-8b-instruct-fast",
+    "SERVER_URL": "https://crm.acme.example",
+    "REDIS_BACKEND": "cloudflare",
+    "CLOUDFLARE_PUBSUB_TRANSPORT": "poll",
+    "CLOUDFLARE_QUEUE_DRAIN": "true",
+    // "true" selects the authenticated identity boundary (native sessions + API keys). No Cloudflare
+    // Access app fronts this host, so ACCESS_TEAM_DOMAIN/ACCESS_AUD are deliberately unset.
+    "ACCESS_REQUIRED": "true",
+    "CONTINUITY_REQUIRED_PROVIDERS": "ai,email,webhooks",
+    "OPS_ALERT_FROM": "crm-alerts@acme.example",
+    "OPS_ALERT_TO": "owner@initech.example",
+    "HUB_PROJECT": "acme",
+    "HUB_WORKSPACE_ID": "00000000-0000-4000-8000-000000000021",
+    "HUB_LOGIN_URL": "https://hub.acme.example/login?next=/go/crm",
+    // Hub gate ON (verified end to end 2026-10-26). Set "false" to reopen password sign-in (docs/hub-sso.md).
+    "HUB_REQUIRED": "true",
+    // Website leads (acme-website -> LeadIntake RPC) land in this workspace (src/lead-intake.ts).
+    "LEAD_INTAKE_WORKSPACE_ID": "00000000-0000-4000-8000-000000000021",
+    "CRM_EMAIL_FROM": "noreply@acme.example",
+    "STORAGE_S3_ENDPOINT": "https://00000000000000000000000000000000.r2.cloudflarestorage.com",
+    "STORAGE_S3_NAME": "acme-crm-storage",
+    "STORAGE_S3_REGION": "auto",
+    "JOB_DLQ_NAME": "acme-crm-jobs-dlq",
+    "WEBHOOK_ALLOWED_HOSTS": "crm.acme.example,n8n.acme.example",
+    "BILLING_PROVIDER_ENABLED": "false",
+    "CALENDAR_PUBLIC_URL": "https://calendar.acme.example/"
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "redact_query_string": true,
+    "issues": { "enabled": true },
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true, "persist": true },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1, "persist": true }
+  }
+}

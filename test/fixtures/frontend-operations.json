@@ -1,0 +1,4823 @@
+[
+ {
+  "name": "ActivateSkill",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "activateSkill",
+  "source": "document"
+ },
+ {
+  "name": "ActivateWorkflowVersion",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "workflowVersionId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "activateWorkflowVersion",
+  "source": "template"
+ },
+ {
+  "name": "ActivateWorkspace",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "ActivateWorkspaceInput!"
+   }
+  ],
+  "root": "activateWorkspace",
+  "source": "document"
+ },
+ {
+  "name": "AddAiProvider",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "providerName",
+    "type": "String!"
+   },
+   {
+    "name": "providerConfig",
+    "type": "JSON!"
+   }
+  ],
+  "root": "addAiProvider",
+  "source": "template"
+ },
+ {
+  "name": "AddModelToProvider",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "providerName",
+    "type": "String!"
+   },
+   {
+    "name": "modelConfig",
+    "type": "JSON!"
+   }
+  ],
+  "root": "addModelToProvider",
+  "source": "template"
+ },
+ {
+  "name": "AddQueryToEventStream",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "AddQuerySubscriptionInput!"
+   }
+  ],
+  "root": "addQueryToEventStream",
+  "source": "template"
+ },
+ {
+  "name": "AdminPanelRecentUsers",
+  "type": "query",
+  "variables": [
+   {
+    "name": "searchTerm",
+    "type": "String"
+   }
+  ],
+  "root": "adminPanelRecentUsers",
+  "source": "document"
+ },
+ {
+  "name": "AdminPanelTopWorkspaces",
+  "type": "query",
+  "variables": [
+   {
+    "name": "searchTerm",
+    "type": "String"
+   }
+  ],
+  "root": "adminPanelTopWorkspaces",
+  "source": "document"
+ },
+ {
+  "name": "AnswerAgentChatQuestion",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "threadId",
+    "type": "UUID!"
+   },
+   {
+    "name": "messageId",
+    "type": "UUID!"
+   },
+   {
+    "name": "answers",
+    "type": "[AgentChatQuestionAnswerInput!]!"
+   },
+   {
+    "name": "modelId",
+    "type": "String"
+   },
+   {
+    "name": "fileAttachments",
+    "type": "[FileAttachmentInput!]"
+   }
+  ],
+  "root": "answerAgentChatQuestion",
+  "source": "template"
+ },
+ {
+  "name": "ApplicationConnectedAccounts",
+  "type": "query",
+  "variables": [
+   {
+    "name": "applicationId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "applicationConnectedAccounts",
+  "source": "document"
+ },
+ {
+  "name": "ApplicationConnectionProviders",
+  "type": "query",
+  "variables": [
+   {
+    "name": "applicationId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "applicationConnectionProviders",
+  "source": "template"
+ },
+ {
+  "name": "ApplicationRegistrationTarballUrl",
+  "type": "query",
+  "variables": [
+   {
+    "name": "id",
+    "type": "String!"
+   }
+  ],
+  "root": "applicationRegistrationTarballUrl",
+  "source": "document"
+ },
+ {
+  "name": "ArchiveChatThread",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "archiveChatThread",
+  "source": "document"
+ },
+ {
+  "name": "AssignRoleToAgent",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "agentId",
+    "type": "UUID!"
+   },
+   {
+    "name": "roleId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "assignRoleToAgent",
+  "source": "document"
+ },
+ {
+  "name": "AssignRoleToApiKey",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "apiKeyId",
+    "type": "UUID!"
+   },
+   {
+    "name": "roleId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "assignRoleToApiKey",
+  "source": "document"
+ },
+ {
+  "name": "authorizeApp",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "clientId",
+    "type": "String!"
+   },
+   {
+    "name": "codeChallenge",
+    "type": "String"
+   },
+   {
+    "name": "redirectUrl",
+    "type": "String!"
+   },
+   {
+    "name": "state",
+    "type": "String"
+   },
+   {
+    "name": "issuer",
+    "type": "String"
+   }
+  ],
+  "root": "authorizeApp",
+  "source": "document"
+ },
+ {
+  "name": "BarChartData",
+  "type": "query",
+  "variables": [
+   {
+    "name": "input",
+    "type": "BarChartDataInput!"
+   }
+  ],
+  "root": "barChartData",
+  "source": "document"
+ },
+ {
+  "name": "BillingPortalSession",
+  "type": "query",
+  "variables": [
+   {
+    "name": "returnUrlPath",
+    "type": "String"
+   },
+   {
+    "name": "forPaymentMethodUpdate",
+    "type": "Boolean"
+   }
+  ],
+  "root": "billingPortalSession",
+  "source": "document"
+ },
+ {
+  "name": "CallRecordingIdForCalendarEvent",
+  "type": "query",
+  "variables": [
+   {
+    "name": "calendarEventId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "callRecordingIdForCalendarEvent",
+  "source": "document"
+ },
+ {
+  "name": "CancelMessageCampaign",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CancelMessageCampaignInput!"
+   }
+  ],
+  "root": "cancelMessageCampaign",
+  "source": "template"
+ },
+ {
+  "name": "CancelSwitchBillingInterval",
+  "type": "mutation",
+  "variables": [],
+  "root": "cancelSwitchBillingInterval",
+  "source": "document"
+ },
+ {
+  "name": "CancelSwitchBillingPlan",
+  "type": "mutation",
+  "variables": [],
+  "root": "cancelSwitchBillingPlan",
+  "source": "document"
+ },
+ {
+  "name": "CancelSwitchResourceCreditPrice",
+  "type": "mutation",
+  "variables": [],
+  "root": "cancelSwitchResourceCreditPrice",
+  "source": "document"
+ },
+ {
+  "name": "CheckCustomDomainValidRecords",
+  "type": "mutation",
+  "variables": [],
+  "root": "checkCustomDomainValidRecords",
+  "source": "document"
+ },
+ {
+  "name": "CheckoutSession",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "recurringInterval",
+    "type": "SubscriptionInterval!"
+   },
+   {
+    "name": "successUrlPath",
+    "type": "String"
+   },
+   {
+    "name": "plan",
+    "type": "BillingPlanKey!"
+   },
+   {
+    "name": "requirePaymentMethod",
+    "type": "Boolean!"
+   }
+  ],
+  "root": "checkoutSession",
+  "source": "document"
+ },
+ {
+  "name": "CheckPublicDomainValidRecords",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "domain",
+    "type": "String!"
+   }
+  ],
+  "root": "checkPublicDomainValidRecords",
+  "source": "document"
+ },
+ {
+  "name": "CheckUserExists",
+  "type": "query",
+  "variables": [
+   {
+    "name": "email",
+    "type": "String!"
+   },
+   {
+    "name": "captchaToken",
+    "type": "String"
+   }
+  ],
+  "root": "checkUserExists",
+  "source": "document"
+ },
+ {
+  "name": "CheckWorkspaceSubdomainAvailability",
+  "type": "query",
+  "variables": [
+   {
+    "name": "subdomain",
+    "type": "String!"
+   }
+  ],
+  "root": "checkWorkspaceSubdomainAvailability",
+  "source": "document"
+ },
+ {
+  "name": "ClaimApplicationRegistrationOwnership",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "applicationRegistrationId",
+    "type": "String!"
+   }
+  ],
+  "root": "claimApplicationRegistrationOwnership",
+  "source": "document"
+ },
+ {
+  "name": "ClearMaintenanceMode",
+  "type": "mutation",
+  "variables": [],
+  "root": "clearMaintenanceMode",
+  "source": "template"
+ },
+ {
+  "name": "CompleteBookCallOnboardingStep",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "hasBookedCall",
+    "type": "Boolean!"
+   },
+   {
+    "name": "isAutoSkipped",
+    "type": "Boolean!"
+   }
+  ],
+  "root": "completeBookCallOnboardingStep",
+  "source": "document"
+ },
+ {
+  "name": "CompleteFileUpload",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "fileId",
+    "type": "String!"
+   }
+  ],
+  "root": "completeFileUpload",
+  "source": "document"
+ },
+ {
+  "name": "CreateApiKey",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateApiKeyInput!"
+   }
+  ],
+  "root": "createApiKey",
+  "source": "document"
+ },
+ {
+  "name": "CreateApprovedAccessDomain",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateApprovedAccessDomainInput!"
+   }
+  ],
+  "root": "createApprovedAccessDomain",
+  "source": "document"
+ },
+ {
+  "name": "CreateBillingPaymentMethodSetupIntent",
+  "type": "mutation",
+  "variables": [],
+  "root": "createBillingPaymentMethodSetupIntent",
+  "source": "document"
+ },
+ {
+  "name": "CreateCalendarEvent",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateCalendarEventInput!"
+   }
+  ],
+  "root": "createCalendarEvent",
+  "source": "template"
+ },
+ {
+  "name": "CreateChatThread",
+  "type": "mutation",
+  "variables": [],
+  "root": "createChatThread",
+  "source": "document"
+ },
+ {
+  "name": "CreateCoreWorkflow",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateCoreWorkflowInput!"
+   }
+  ],
+  "root": "createCoreWorkflow",
+  "source": "template"
+ },
+ {
+  "name": "CreateDatabaseConfigVariable",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "key",
+    "type": "String!"
+   },
+   {
+    "name": "value",
+    "type": "JSON!"
+   }
+  ],
+  "root": "createDatabaseConfigVariable",
+  "source": "document"
+ },
+ {
+  "name": "CreateDraftFromWorkflowVersion",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateDraftFromWorkflowVersionInput!"
+   }
+  ],
+  "root": "createDraftFromWorkflowVersion",
+  "source": "document"
+ },
+ {
+  "name": "CreateEmailGroupChannel",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateEmailGroupChannelInput!"
+   }
+  ],
+  "root": "createEmailGroupChannel",
+  "source": "template"
+ },
+ {
+  "name": "CreateFileUpload",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "filename",
+    "type": "String!"
+   },
+   {
+    "name": "size",
+    "type": "Float!"
+   },
+   {
+    "name": "fileFolder",
+    "type": "FileFolder!"
+   },
+   {
+    "name": "fieldMetadataId",
+    "type": "String"
+   }
+  ],
+  "root": "createFileUpload",
+  "source": "document"
+ },
+ {
+  "name": "CreateManyNavigationMenuItems",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "inputs",
+    "type": "[CreateNavigationMenuItemInput]!"
+   }
+  ],
+  "root": "createManyNavigationMenuItems",
+  "source": "document"
+ },
+ {
+  "name": "CreateManyViewFields",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "inputs",
+    "type": "[CreateViewFieldInput]!"
+   }
+  ],
+  "root": "createManyViewFields",
+  "source": "document"
+ },
+ {
+  "name": "CreateManyViewGroups",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "inputs",
+    "type": "[CreateViewGroupInput]!"
+   }
+  ],
+  "root": "createManyViewGroups",
+  "source": "document"
+ },
+ {
+  "name": "CreateOIDCIdentityProvider",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "SetupOIDCSsoInput!"
+   }
+  ],
+  "root": "createOIDCIdentityProvider",
+  "source": "document"
+ },
+ {
+  "name": "CreateOneAgent",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateAgentInput!"
+   }
+  ],
+  "root": "createOneAgent",
+  "source": "document"
+ },
+ {
+  "name": "CreateOneFieldMetadataItem",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateOneFieldMetadataInput!"
+   }
+  ],
+  "root": "createOneField",
+  "source": "document"
+ },
+ {
+  "name": "CreateOneIndexMetadataItem",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateOneIndexInput!"
+   }
+  ],
+  "root": "createOneIndex",
+  "source": "document"
+ },
+ {
+  "name": "CreateOneLogicFunction",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateLogicFunctionFromSourceInput!"
+   }
+  ],
+  "root": "createOneLogicFunction",
+  "source": "template"
+ },
+ {
+  "name": "CreateOneObjectMetadataItem",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateOneObjectInput!"
+   }
+  ],
+  "root": "createOneObject",
+  "source": "document"
+ },
+ {
+  "name": "CreateOneRole",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "createRoleInput",
+    "type": "CreateRoleInput!"
+   }
+  ],
+  "root": "createOneRole",
+  "source": "document"
+ },
+ {
+  "name": "CreatePublicDomain",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "domain",
+    "type": "String!"
+   },
+   {
+    "name": "applicationId",
+    "type": "String!"
+   }
+  ],
+  "root": "createPublicDomain",
+  "source": "document"
+ },
+ {
+  "name": "CreateSAMLIdentityProvider",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "SetupSAMLSsoInput!"
+   }
+  ],
+  "root": "createSAMLIdentityProvider",
+  "source": "document"
+ },
+ {
+  "name": "CreateSkill",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateSkillInput!"
+   }
+  ],
+  "root": "createSkill",
+  "source": "document"
+ },
+ {
+  "name": "CreateSubscriptionPaymentIntent",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "recurringInterval",
+    "type": "SubscriptionInterval!"
+   },
+   {
+    "name": "plan",
+    "type": "BillingPlanKey!"
+   },
+   {
+    "name": "idempotencyKey",
+    "type": "String!"
+   }
+  ],
+  "root": "createSubscriptionPaymentIntent",
+  "source": "document"
+ },
+ {
+  "name": "CreateUnsubscribeTopic",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateUnsubscribeTopicInput!"
+   }
+  ],
+  "root": "createUnsubscribeTopic",
+  "source": "template"
+ },
+ {
+  "name": "CreateUsageLimit",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateUsageLimitInput!"
+   }
+  ],
+  "root": "createUsageLimit",
+  "source": "document"
+ },
+ {
+  "name": "CreateView",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateViewInput!"
+   }
+  ],
+  "root": "createView",
+  "source": "document"
+ },
+ {
+  "name": "CreateViewFilter",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateViewFilterInput!"
+   }
+  ],
+  "root": "createViewFilter",
+  "source": "document"
+ },
+ {
+  "name": "CreateViewFilterGroup",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateViewFilterGroupInput!"
+   }
+  ],
+  "root": "createViewFilterGroup",
+  "source": "document"
+ },
+ {
+  "name": "CreateViewSort",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateViewSortInput!"
+   }
+  ],
+  "root": "createViewSort",
+  "source": "document"
+ },
+ {
+  "name": "CreateWebhook",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateWebhookInput!"
+   }
+  ],
+  "root": "createWebhook",
+  "source": "document"
+ },
+ {
+  "name": "CreateWorkflowVersionEdge",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateWorkflowVersionEdgeInput!"
+   }
+  ],
+  "root": "createWorkflowVersionEdge",
+  "source": "template"
+ },
+ {
+  "name": "CreateWorkflowVersionStep",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateWorkflowVersionStepInput!"
+   }
+  ],
+  "root": "createWorkflowVersionStep",
+  "source": "template"
+ },
+ {
+  "name": "CurrentUserSessions",
+  "type": "query",
+  "variables": [],
+  "root": "currentUserSessions",
+  "source": "document"
+ },
+ {
+  "name": "DeactivateSkill",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "deactivateSkill",
+  "source": "document"
+ },
+ {
+  "name": "DeactivateWorkflowVersion",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "workflowVersionId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "deactivateWorkflowVersion",
+  "source": "template"
+ },
+ {
+  "name": "DeleteApplicationRegistration",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "String!"
+   }
+  ],
+  "root": "deleteApplicationRegistration",
+  "source": "document"
+ },
+ {
+  "name": "DeleteApprovedAccessDomain",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "DeleteApprovedAccessDomainInput!"
+   }
+  ],
+  "root": "deleteApprovedAccessDomain",
+  "source": "document"
+ },
+ {
+  "name": "DeleteChatThread",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "deleteChatThread",
+  "source": "document"
+ },
+ {
+  "name": "DeleteConnectedAccount",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "deleteConnectedAccount",
+  "source": "template"
+ },
+ {
+  "name": "DeleteCoreWorkflows",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "DeleteCoreWorkflowsInput!"
+   }
+  ],
+  "root": "deleteCoreWorkflows",
+  "source": "template"
+ },
+ {
+  "name": "DeleteCurrentWorkspace",
+  "type": "mutation",
+  "variables": [],
+  "root": "deleteCurrentWorkspace",
+  "source": "document"
+ },
+ {
+  "name": "DeleteDatabaseConfigVariable",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "key",
+    "type": "String!"
+   }
+  ],
+  "root": "deleteDatabaseConfigVariable",
+  "source": "document"
+ },
+ {
+  "name": "DeleteEmailGroupChannel",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "deleteEmailGroupChannel",
+  "source": "template"
+ },
+ {
+  "name": "DeleteJobs",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "queueName",
+    "type": "String!"
+   },
+   {
+    "name": "jobIds",
+    "type": "[String]!"
+   }
+  ],
+  "root": "deleteJobs",
+  "source": "document"
+ },
+ {
+  "name": "DeleteManyNavigationMenuItems",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "ids",
+    "type": "[UUID]!"
+   }
+  ],
+  "root": "deleteManyNavigationMenuItems",
+  "source": "document"
+ },
+ {
+  "name": "DeleteOneAgent",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "AgentIdInput!"
+   }
+  ],
+  "root": "deleteOneAgent",
+  "source": "document"
+ },
+ {
+  "name": "DeleteOneFieldMetadataItem",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "idToDelete",
+    "type": "UUID!"
+   }
+  ],
+  "root": "deleteOneField",
+  "source": "document"
+ },
+ {
+  "name": "DeleteOneIndexMetadataItem",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "idToDelete",
+    "type": "UUID!"
+   }
+  ],
+  "root": "deleteOneIndex",
+  "source": "document"
+ },
+ {
+  "name": "DeleteOneLogicFunction",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "LogicFunctionIdInput!"
+   }
+  ],
+  "root": "deleteOneLogicFunction",
+  "source": "template"
+ },
+ {
+  "name": "DeleteOneObjectMetadataItem",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "idToDelete",
+    "type": "UUID!"
+   }
+  ],
+  "root": "deleteOneObject",
+  "source": "document"
+ },
+ {
+  "name": "DeleteOneRole",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "roleId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "deleteOneRole",
+  "source": "document"
+ },
+ {
+  "name": "DeletePublicDomain",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "domain",
+    "type": "String!"
+   }
+  ],
+  "root": "deletePublicDomain",
+  "source": "document"
+ },
+ {
+  "name": "DeleteQueuedChatMessage",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "messageId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "deleteQueuedChatMessage",
+  "source": "template"
+ },
+ {
+  "name": "DeleteSkill",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "deleteSkill",
+  "source": "document"
+ },
+ {
+  "name": "DeleteSSOIdentityProvider",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "DeleteSsoInput!"
+   }
+  ],
+  "root": "deleteSSOIdentityProvider",
+  "source": "document"
+ },
+ {
+  "name": "deleteTwoFactorAuthenticationMethod",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "twoFactorAuthenticationMethodId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "deleteTwoFactorAuthenticationMethod",
+  "source": "document"
+ },
+ {
+  "name": "DeleteUnsubscribeTopic",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "String!"
+   }
+  ],
+  "root": "deleteUnsubscribeTopic",
+  "source": "template"
+ },
+ {
+  "name": "DeleteUsageLimit",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "usageLimitId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "deleteUsageLimit",
+  "source": "document"
+ },
+ {
+  "name": "DeleteUserAccount",
+  "type": "mutation",
+  "variables": [],
+  "root": "deleteUser",
+  "source": "document"
+ },
+ {
+  "name": "DeleteUserWorkspace",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "workspaceMemberIdToDelete",
+    "type": "String!"
+   }
+  ],
+  "root": "deleteUserFromWorkspace",
+  "source": "document"
+ },
+ {
+  "name": "DeleteWebhook",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "deleteWebhook",
+  "source": "document"
+ },
+ {
+  "name": "DeleteWorkflowVersionEdge",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "CreateWorkflowVersionEdgeInput!"
+   }
+  ],
+  "root": "deleteWorkflowVersionEdge",
+  "source": "template"
+ },
+ {
+  "name": "DeleteWorkflowVersionStep",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "DeleteWorkflowVersionStepInput!"
+   }
+  ],
+  "root": "deleteWorkflowVersionStep",
+  "source": "template"
+ },
+ {
+  "name": "DeleteWorkspaceInvitation",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "appTokenId",
+    "type": "String!"
+   }
+  ],
+  "root": "deleteWorkspaceInvitation",
+  "source": "document"
+ },
+ {
+  "name": "DestroyView",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "String!"
+   }
+  ],
+  "root": "destroyView",
+  "source": "document"
+ },
+ {
+  "name": "DestroyViewField",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "DestroyViewFieldInput!"
+   }
+  ],
+  "root": "destroyViewField",
+  "source": "document"
+ },
+ {
+  "name": "DestroyViewFilter",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "DestroyViewFilterInput!"
+   }
+  ],
+  "root": "destroyViewFilter",
+  "source": "document"
+ },
+ {
+  "name": "DestroyViewFilterGroup",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "String!"
+   }
+  ],
+  "root": "destroyViewFilterGroup",
+  "source": "document"
+ },
+ {
+  "name": "DestroyViewSort",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "DestroyViewSortInput!"
+   }
+  ],
+  "root": "destroyViewSort",
+  "source": "document"
+ },
+ {
+  "name": "DiscardCoreWorkflowDraft",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "DiscardCoreWorkflowDraftInput!"
+   }
+  ],
+  "root": "discardCoreWorkflowDraft",
+  "source": "template"
+ },
+ {
+  "name": "DismissMaintenanceModeBanner",
+  "type": "mutation",
+  "variables": [],
+  "root": "dismissMaintenanceModeBanner",
+  "source": "template"
+ },
+ {
+  "name": "DismissReconnectAccountBanner",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "connectedAccountId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "dismissReconnectAccountBanner",
+  "source": "template"
+ },
+ {
+  "name": "DuplicateDashboard",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "duplicateDashboard",
+  "source": "document"
+ },
+ {
+  "name": "DuplicateMessageList",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "duplicateMessageList",
+  "source": "document"
+ },
+ {
+  "name": "DuplicateWorkflow",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "DuplicateWorkflowInput!"
+   }
+  ],
+  "root": "duplicateWorkflow",
+  "source": "template"
+ },
+ {
+  "name": "DuplicateWorkflowVersionStep",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "DuplicateWorkflowVersionStepInput!"
+   }
+  ],
+  "root": "duplicateWorkflowVersionStep",
+  "source": "template"
+ },
+ {
+  "name": "EditSSOIdentityProvider",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "EditSsoInput!"
+   }
+  ],
+  "root": "editSSOIdentityProvider",
+  "source": "document"
+ },
+ {
+  "name": "EmailPasswordResetLink",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "email",
+    "type": "String!"
+   },
+   {
+    "name": "workspaceId",
+    "type": "UUID"
+   },
+   {
+    "name": "captchaToken",
+    "type": "String"
+   }
+  ],
+  "root": "emailPasswordResetLink",
+  "source": "document"
+ },
+ {
+  "name": "EmptyMutation",
+  "type": "mutation",
+  "variables": [],
+  "root": "empty",
+  "source": "template"
+ },
+ {
+  "name": "EmptyQuery",
+  "type": "query",
+  "variables": [],
+  "root": "empty",
+  "source": "template"
+ },
+ {
+  "name": "EndSubscriptionTrialPeriod",
+  "type": "mutation",
+  "variables": [],
+  "root": "endSubscriptionTrialPeriod",
+  "source": "document"
+ },
+ {
+  "name": "EnrichWorkspaceCompany",
+  "type": "mutation",
+  "variables": [],
+  "root": "enrichWorkspaceCompany",
+  "source": "document"
+ },
+ {
+  "name": "EnterpriseCheckoutSession",
+  "type": "query",
+  "variables": [
+   {
+    "name": "billingInterval",
+    "type": "String"
+   }
+  ],
+  "root": "enterpriseCheckoutSession",
+  "source": "template"
+ },
+ {
+  "name": "EnterprisePortalSession",
+  "type": "query",
+  "variables": [
+   {
+    "name": "returnUrlPath",
+    "type": "String"
+   }
+  ],
+  "root": "enterprisePortalSession",
+  "source": "template"
+ },
+ {
+  "name": "EnterpriseSubscriptionStatus",
+  "type": "query",
+  "variables": [],
+  "root": "enterpriseSubscriptionStatus",
+  "source": "template"
+ },
+ {
+  "name": "EvaluateAgentTurn",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "turnId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "evaluateAgentTurn",
+  "source": "document"
+ },
+ {
+  "name": "EventLogs",
+  "type": "query",
+  "variables": [
+   {
+    "name": "input",
+    "type": "EventLogQueryInput!"
+   }
+  ],
+  "root": "eventLogs",
+  "source": "template"
+ },
+ {
+  "name": "ExecuteOneLogicFunction",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "ExecuteOneLogicFunctionInput!"
+   }
+  ],
+  "root": "executeOneLogicFunction",
+  "source": "template"
+ },
+ {
+  "name": "FindAdminApplicationRegistrationClaims",
+  "type": "query",
+  "variables": [
+   {
+    "name": "applicationRegistrationId",
+    "type": "String!"
+   }
+  ],
+  "root": "findAdminApplicationRegistrationClaims",
+  "source": "document"
+ },
+ {
+  "name": "FindAdminApplicationRegistrationInstalledWorkspaces",
+  "type": "query",
+  "variables": [
+   {
+    "name": "input",
+    "type": "FindApplicationRegistrationInstalledWorkspacesInput!"
+   }
+  ],
+  "root": "findAdminApplicationRegistrationInstalledWorkspaces",
+  "source": "document"
+ },
+ {
+  "name": "FindAdminApplicationRegistrationStats",
+  "type": "query",
+  "variables": [
+   {
+    "name": "id",
+    "type": "String!"
+   }
+  ],
+  "root": "findAdminApplicationRegistrationStats",
+  "source": "document"
+ },
+ {
+  "name": "FindAdminApplicationRegistrationVariables",
+  "type": "query",
+  "variables": [
+   {
+    "name": "applicationRegistrationId",
+    "type": "String!"
+   }
+  ],
+  "root": "findAdminApplicationRegistrationVariables",
+  "source": "document"
+ },
+ {
+  "name": "FindAllApplicationRegistrations",
+  "type": "query",
+  "variables": [
+   {
+    "name": "limit",
+    "type": "Int"
+   },
+   {
+    "name": "offset",
+    "type": "Int"
+   },
+   {
+    "name": "searchTerm",
+    "type": "String"
+   },
+   {
+    "name": "isPreInstalledOnly",
+    "type": "Boolean"
+   },
+   {
+    "name": "sourceTypes",
+    "type": "[ApplicationRegistrationSourceType]"
+   },
+   {
+    "name": "isListed",
+    "type": "Boolean"
+   },
+   {
+    "name": "isConfigured",
+    "type": "Boolean"
+   }
+  ],
+  "root": "findAllApplicationRegistrations",
+  "source": "document"
+ },
+ {
+  "name": "FindAllRecordFormPageLayouts",
+  "type": "query",
+  "variables": [],
+  "root": "getPageLayouts",
+  "source": "document"
+ },
+ {
+  "name": "FindAllRecordPageLayouts",
+  "type": "query",
+  "variables": [],
+  "root": "getPageLayouts",
+  "source": "document"
+ },
+ {
+  "name": "FindAllViews",
+  "type": "query",
+  "variables": [
+   {
+    "name": "viewTypes",
+    "type": "[ViewType]"
+   }
+  ],
+  "root": "getViews",
+  "source": "document"
+ },
+ {
+  "name": "FindApplicationRegistrationByClientId",
+  "type": "query",
+  "variables": [
+   {
+    "name": "clientId",
+    "type": "String!"
+   }
+  ],
+  "root": "findApplicationRegistrationByClientId",
+  "source": "document"
+ },
+ {
+  "name": "FindApplicationRegistrationStats",
+  "type": "query",
+  "variables": [
+   {
+    "name": "id",
+    "type": "String!"
+   }
+  ],
+  "root": "findApplicationRegistrationStats",
+  "source": "document"
+ },
+ {
+  "name": "FindApplicationRegistrationVariables",
+  "type": "query",
+  "variables": [
+   {
+    "name": "applicationRegistrationId",
+    "type": "String!"
+   }
+  ],
+  "root": "findApplicationRegistrationVariables",
+  "source": "document"
+ },
+ {
+  "name": "FindClaimableApplicationRegistration",
+  "type": "query",
+  "variables": [
+   {
+    "name": "sourcePackage",
+    "type": "String"
+   },
+   {
+    "name": "universalIdentifier",
+    "type": "String"
+   }
+  ],
+  "root": "findClaimableApplicationRegistration",
+  "source": "document"
+ },
+ {
+  "name": "FindFieldsWidgetViews",
+  "type": "query",
+  "variables": [
+   {
+    "name": "viewTypes",
+    "type": "[ViewType]"
+   }
+  ],
+  "root": "getViews",
+  "source": "document"
+ },
+ {
+  "name": "FindInstallApplicationJobStatus",
+  "type": "query",
+  "variables": [
+   {
+    "name": "universalIdentifier",
+    "type": "String!"
+   }
+  ],
+  "root": "findInstallApplicationJobStatus",
+  "source": "document"
+ },
+ {
+  "name": "FindManyAgents",
+  "type": "query",
+  "variables": [],
+  "root": "findManyAgents",
+  "source": "document"
+ },
+ {
+  "name": "FindManyApplicationRegistrations",
+  "type": "query",
+  "variables": [],
+  "root": "findManyApplicationRegistrations",
+  "source": "document"
+ },
+ {
+  "name": "FindManyApplications",
+  "type": "query",
+  "variables": [],
+  "root": "findManyApplications",
+  "source": "document"
+ },
+ {
+  "name": "FindManyApplicationsForToolTable",
+  "type": "query",
+  "variables": [],
+  "root": "findManyApplications",
+  "source": "template"
+ },
+ {
+  "name": "FindManyAvailablePackages",
+  "type": "query",
+  "variables": [
+   {
+    "name": "input",
+    "type": "LogicFunctionIdInput!"
+   }
+  ],
+  "root": "getAvailablePackages",
+  "source": "template"
+ },
+ {
+  "name": "FindManyCommandMenuItems",
+  "type": "query",
+  "variables": [],
+  "root": "commandMenuItems",
+  "source": "document"
+ },
+ {
+  "name": "FindManyFrontComponents",
+  "type": "query",
+  "variables": [],
+  "root": "frontComponents",
+  "source": "document"
+ },
+ {
+  "name": "FindManyLogicFunctions",
+  "type": "query",
+  "variables": [],
+  "root": "findManyLogicFunctions",
+  "source": "document"
+ },
+ {
+  "name": "FindManyMarketplaceApps",
+  "type": "query",
+  "variables": [
+   {
+    "name": "universalIdentifiers",
+    "type": "[String]"
+   }
+  ],
+  "root": "findManyMarketplaceApps",
+  "source": "document"
+ },
+ {
+  "name": "FindManyMarketplaceAppsForToolTable",
+  "type": "query",
+  "variables": [],
+  "root": "findManyMarketplaceApps",
+  "source": "template"
+ },
+ {
+  "name": "FindManyNavigationMenuItems",
+  "type": "query",
+  "variables": [],
+  "root": "navigationMenuItems",
+  "source": "document"
+ },
+ {
+  "name": "FindManyPublicDomains",
+  "type": "query",
+  "variables": [],
+  "root": "findManyPublicDomains",
+  "source": "document"
+ },
+ {
+  "name": "FindManySkills",
+  "type": "query",
+  "variables": [],
+  "root": "skills",
+  "source": "document"
+ },
+ {
+  "name": "FindManySkillsForSuggestion",
+  "type": "query",
+  "variables": [],
+  "root": "skills",
+  "source": "document"
+ },
+ {
+  "name": "FindManyTimelineActivityTypes",
+  "type": "query",
+  "variables": [],
+  "root": "timelineActivityTypes",
+  "source": "document"
+ },
+ {
+  "name": "FindManyViews",
+  "type": "query",
+  "variables": [
+   {
+    "name": "objectMetadataId",
+    "type": "String"
+   },
+   {
+    "name": "viewTypes",
+    "type": "[ViewType]"
+   }
+  ],
+  "root": "getViews",
+  "source": "document"
+ },
+ {
+  "name": "FindMarketplaceAppDetail",
+  "type": "query",
+  "variables": [
+   {
+    "name": "universalIdentifier",
+    "type": "String!"
+   }
+  ],
+  "root": "findMarketplaceAppDetail",
+  "source": "document"
+ },
+ {
+  "name": "FindMarketplaceAppManifest",
+  "type": "query",
+  "variables": [
+   {
+    "name": "universalIdentifier",
+    "type": "String!"
+   }
+  ],
+  "root": "findMarketplaceAppDetail",
+  "source": "document"
+ },
+ {
+  "name": "FindMinimalMetadata",
+  "type": "query",
+  "variables": [],
+  "root": "minimalMetadata",
+  "source": "template"
+ },
+ {
+  "name": "FindOneAdminApplicationRegistration",
+  "type": "query",
+  "variables": [
+   {
+    "name": "id",
+    "type": "String!"
+   }
+  ],
+  "root": "findOneAdminApplicationRegistration",
+  "source": "document"
+ },
+ {
+  "name": "FindOneAgent",
+  "type": "query",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "findOneAgent",
+  "source": "document"
+ },
+ {
+  "name": "FindOneApplication",
+  "type": "query",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "findOneApplication",
+  "source": "document"
+ },
+ {
+  "name": "FindOneApplicationByUniversalIdentifier",
+  "type": "query",
+  "variables": [
+   {
+    "name": "universalIdentifier",
+    "type": "UUID!"
+   }
+  ],
+  "root": "findOneApplication",
+  "source": "document"
+ },
+ {
+  "name": "FindOneApplicationName",
+  "type": "query",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "findOneApplication",
+  "source": "document"
+ },
+ {
+  "name": "FindOneApplicationRegistration",
+  "type": "query",
+  "variables": [
+   {
+    "name": "id",
+    "type": "String!"
+   }
+  ],
+  "root": "findOneApplicationRegistration",
+  "source": "document"
+ },
+ {
+  "name": "FindOneApplicationSummary",
+  "type": "query",
+  "variables": [
+   {
+    "name": "universalIdentifier",
+    "type": "UUID!"
+   }
+  ],
+  "root": "findOneApplication",
+  "source": "document"
+ },
+ {
+  "name": "FindOneFrontComponent",
+  "type": "query",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "frontComponent",
+  "source": "document"
+ },
+ {
+  "name": "FindOneLogicFunction",
+  "type": "query",
+  "variables": [
+   {
+    "name": "input",
+    "type": "LogicFunctionIdInput!"
+   }
+  ],
+  "root": "findOneLogicFunction",
+  "source": "template"
+ },
+ {
+  "name": "FindOnePageLayout",
+  "type": "query",
+  "variables": [
+   {
+    "name": "id",
+    "type": "String!"
+   }
+  ],
+  "root": "getPageLayout",
+  "source": "document"
+ },
+ {
+  "name": "FindOnePageLayoutType",
+  "type": "query",
+  "variables": [
+   {
+    "name": "id",
+    "type": "String!"
+   }
+  ],
+  "root": "getPageLayout",
+  "source": "document"
+ },
+ {
+  "name": "FindOneSkill",
+  "type": "query",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "skill",
+  "source": "document"
+ },
+ {
+  "name": "FindTableWidgetViews",
+  "type": "query",
+  "variables": [
+   {
+    "name": "viewTypes",
+    "type": "[ViewType]"
+   }
+  ],
+  "root": "getViews",
+  "source": "document"
+ },
+ {
+  "name": "FindUninstallApplicationJobStatus",
+  "type": "query",
+  "variables": [
+   {
+    "name": "universalIdentifier",
+    "type": "String!"
+   }
+  ],
+  "root": "findUninstallApplicationJobStatus",
+  "source": "document"
+ },
+ {
+  "name": "FindWorkspaceAiStats",
+  "type": "query",
+  "variables": [],
+  "root": "findWorkspaceAiStats",
+  "source": "document"
+ },
+ {
+  "name": "GenerateApiKeyToken",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "apiKeyId",
+    "type": "UUID!"
+   },
+   {
+    "name": "expiresAt",
+    "type": "String!"
+   }
+  ],
+  "root": "generateApiKeyToken",
+  "source": "document"
+ },
+ {
+  "name": "GeneratePlaygroundToken",
+  "type": "mutation",
+  "variables": [],
+  "root": "generatePlaygroundToken",
+  "source": "document"
+ },
+ {
+  "name": "GenerateSignedDpa",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "GenerateSignedDpaInput!"
+   }
+  ],
+  "root": "generateSignedDpa",
+  "source": "template"
+ },
+ {
+  "name": "generateTransientToken",
+  "type": "mutation",
+  "variables": [],
+  "root": "generateTransientToken",
+  "source": "document"
+ },
+ {
+  "name": "GetAddressDetails",
+  "type": "query",
+  "variables": [
+   {
+    "name": "placeId",
+    "type": "String!"
+   },
+   {
+    "name": "token",
+    "type": "String!"
+   }
+  ],
+  "root": "getAddressDetails",
+  "source": "template"
+ },
+ {
+  "name": "GetAdminAiModels",
+  "type": "query",
+  "variables": [],
+  "root": "getAdminAiModels",
+  "source": "template"
+ },
+ {
+  "name": "GetAdminAiUsageByWorkspace",
+  "type": "query",
+  "variables": [
+   {
+    "name": "periodStart",
+    "type": "DateTime"
+   },
+   {
+    "name": "periodEnd",
+    "type": "DateTime"
+   }
+  ],
+  "root": "getAdminAiUsageByWorkspace",
+  "source": "template"
+ },
+ {
+  "name": "GetAdminChatThreadMessages",
+  "type": "query",
+  "variables": [
+   {
+    "name": "threadId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "getAdminChatThreadMessages",
+  "source": "template"
+ },
+ {
+  "name": "GetAdminChatThreads",
+  "type": "query",
+  "variables": [
+   {
+    "name": "scope",
+    "type": "AdminChatThreadScope"
+   },
+   {
+    "name": "hasErrorOnly",
+    "type": "Boolean"
+   },
+   {
+    "name": "userNeverEngagedOnly",
+    "type": "Boolean"
+   },
+   {
+    "name": "searchTerm",
+    "type": "String"
+   },
+   {
+    "name": "sortBy",
+    "type": "AdminChatThreadSortField"
+   },
+   {
+    "name": "sortDirection",
+    "type": "AdminChatThreadSortDirection"
+   },
+   {
+    "name": "limit",
+    "type": "Int"
+   },
+   {
+    "name": "offset",
+    "type": "Int"
+   }
+  ],
+  "root": "getAdminChatThreads",
+  "source": "template"
+ },
+ {
+  "name": "GetAdminWorkspaceChatThreads",
+  "type": "query",
+  "variables": [
+   {
+    "name": "workspaceId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "getAdminWorkspaceChatThreads",
+  "source": "template"
+ },
+ {
+  "name": "GetAgentTurns",
+  "type": "query",
+  "variables": [
+   {
+    "name": "agentId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "agentTurns",
+  "source": "template"
+ },
+ {
+  "name": "GetAiChatUsage",
+  "type": "query",
+  "variables": [],
+  "root": "aiChatUsage",
+  "source": "document"
+ },
+ {
+  "name": "GetAiProviders",
+  "type": "query",
+  "variables": [],
+  "root": "getAiProviders",
+  "source": "template"
+ },
+ {
+  "name": "GetAiSystemPromptPreview",
+  "type": "query",
+  "variables": [],
+  "root": "getAiSystemPromptPreview",
+  "source": "document"
+ },
+ {
+  "name": "GetApiKey",
+  "type": "query",
+  "variables": [
+   {
+    "name": "input",
+    "type": "GetApiKeyInput!"
+   }
+  ],
+  "root": "apiKey",
+  "source": "document"
+ },
+ {
+  "name": "GetApiKeyRoles",
+  "type": "query",
+  "variables": [],
+  "root": "getApiKeyRoles",
+  "source": "document"
+ },
+ {
+  "name": "GetApiKeys",
+  "type": "query",
+  "variables": [],
+  "root": "apiKeys",
+  "source": "document"
+ },
+ {
+  "name": "GetApplicationSdkClientChecksums",
+  "type": "query",
+  "variables": [
+   {
+    "name": "applicationId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "applicationSdkClientChecksums",
+  "source": "document"
+ },
+ {
+  "name": "GetApprovedAccessDomains",
+  "type": "query",
+  "variables": [],
+  "root": "getApprovedAccessDomains",
+  "source": "document"
+ },
+ {
+  "name": "GetAuthorizationUrlForSSO",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "GetAuthorizationUrlForSSOInput!"
+   }
+  ],
+  "root": "getAuthorizationUrlForSSO",
+  "source": "document"
+ },
+ {
+  "name": "getAuthTokensFromLoginToken",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "loginToken",
+    "type": "String!"
+   },
+   {
+    "name": "origin",
+    "type": "String!"
+   }
+  ],
+  "root": "getAuthTokensFromLoginToken",
+  "source": "document"
+ },
+ {
+  "name": "getAuthTokensFromOTP",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "loginToken",
+    "type": "String!"
+   },
+   {
+    "name": "otp",
+    "type": "String!"
+   },
+   {
+    "name": "captchaToken",
+    "type": "String"
+   },
+   {
+    "name": "origin",
+    "type": "String!"
+   }
+  ],
+  "root": "getAuthTokensFromOTP",
+  "source": "document"
+ },
+ {
+  "name": "getAuthTokensFromSSOExchangeToken",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "ssoExchangeToken",
+    "type": "String!"
+   }
+  ],
+  "root": "getAuthTokensFromSSOExchangeToken",
+  "source": "document"
+ },
+ {
+  "name": "GetAutoCompleteAddress",
+  "type": "query",
+  "variables": [
+   {
+    "name": "address",
+    "type": "String!"
+   },
+   {
+    "name": "token",
+    "type": "String!"
+   },
+   {
+    "name": "country",
+    "type": "String"
+   },
+   {
+    "name": "isFieldCity",
+    "type": "Boolean"
+   }
+  ],
+  "root": "getAutoCompleteAddress",
+  "source": "template"
+ },
+ {
+  "name": "GetChatMessages",
+  "type": "query",
+  "variables": [
+   {
+    "name": "threadId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "chatMessages",
+  "source": "document"
+ },
+ {
+  "name": "GetChatThreads",
+  "type": "query",
+  "variables": [],
+  "root": "chatThreads",
+  "source": "document"
+ },
+ {
+  "name": "GetConfigVariablesGrouped",
+  "type": "query",
+  "variables": [],
+  "root": "getConfigVariablesGrouped",
+  "source": "document"
+ },
+ {
+  "name": "GetConnectedImapSmtpCaldavAccount",
+  "type": "query",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "getConnectedImapSmtpCaldavAccount",
+  "source": "document"
+ },
+ {
+  "name": "GetCoreWorkflow",
+  "type": "query",
+  "variables": [
+   {
+    "name": "workspaceWorkflowId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "coreWorkflow",
+  "source": "document"
+ },
+ {
+  "name": "GetCoreWorkflows",
+  "type": "query",
+  "variables": [
+   {
+    "name": "first",
+    "type": "Int"
+   },
+   {
+    "name": "after",
+    "type": "String"
+   },
+   {
+    "name": "orderBy",
+    "type": "CoreWorkflowOrderByField"
+   },
+   {
+    "name": "orderByDirection",
+    "type": "CoreWorkflowOrderByDirection"
+   },
+   {
+    "name": "filter",
+    "type": "CoreWorkflowFilterInput"
+   }
+  ],
+  "root": "coreWorkflows",
+  "source": "document"
+ },
+ {
+  "name": "GetCoreWorkflowVersion",
+  "type": "query",
+  "variables": [
+   {
+    "name": "workspaceWorkflowVersionId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "coreWorkflowVersion",
+  "source": "document"
+ },
+ {
+  "name": "GetCoreWorkflowVersions",
+  "type": "query",
+  "variables": [
+   {
+    "name": "workspaceWorkflowId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "coreWorkflowVersions",
+  "source": "document"
+ },
+ {
+  "name": "GetCurrentUser",
+  "type": "query",
+  "variables": [],
+  "root": "currentUser",
+  "source": "document"
+ },
+ {
+  "name": "GetCustomAiProviderAccess",
+  "type": "query",
+  "variables": [],
+  "root": "getCustomAiProviderAccess",
+  "source": "template"
+ },
+ {
+  "name": "GetDatabaseConfigVariable",
+  "type": "query",
+  "variables": [
+   {
+    "name": "key",
+    "type": "String!"
+   }
+  ],
+  "root": "getDatabaseConfigVariable",
+  "source": "document"
+ },
+ {
+  "name": "GetDpaAgreements",
+  "type": "query",
+  "variables": [],
+  "root": "dpaAgreements",
+  "source": "template"
+ },
+ {
+  "name": "GetDpaPreview",
+  "type": "query",
+  "variables": [],
+  "root": "dpaPreview",
+  "source": "template"
+ },
+ {
+  "name": "GetEmailingDomains",
+  "type": "query",
+  "variables": [],
+  "root": "getEmailingDomains",
+  "source": "template"
+ },
+ {
+  "name": "GetIndicatorHealthStatus",
+  "type": "query",
+  "variables": [
+   {
+    "name": "indicatorId",
+    "type": "HealthIndicatorId!"
+   }
+  ],
+  "root": "getIndicatorHealthStatus",
+  "source": "document"
+ },
+ {
+  "name": "GetInstanceAndAllWorkspacesUpgradeStatus",
+  "type": "query",
+  "variables": [],
+  "root": "getInstanceAndAllWorkspacesUpgradeStatus",
+  "source": "document"
+ },
+ {
+  "name": "GetInviteSuggestions",
+  "type": "query",
+  "variables": [],
+  "root": "getInviteSuggestions",
+  "source": "document"
+ },
+ {
+  "name": "GetLogicFunctionSourceCode",
+  "type": "query",
+  "variables": [
+   {
+    "name": "input",
+    "type": "LogicFunctionIdInput!"
+   }
+  ],
+  "root": "getLogicFunctionSourceCode",
+  "source": "template"
+ },
+ {
+  "name": "GetLoginTokenFromCredentials",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "email",
+    "type": "String!"
+   },
+   {
+    "name": "password",
+    "type": "String!"
+   },
+   {
+    "name": "captchaToken",
+    "type": "String"
+   },
+   {
+    "name": "origin",
+    "type": "String!"
+   }
+  ],
+  "root": "getLoginTokenFromCredentials",
+  "source": "document"
+ },
+ {
+  "name": "GetMaintenanceMode",
+  "type": "query",
+  "variables": [],
+  "root": "getMaintenanceMode",
+  "source": "template"
+ },
+ {
+  "name": "GetModelsDevProviders",
+  "type": "query",
+  "variables": [],
+  "root": "getModelsDevProviders",
+  "source": "template"
+ },
+ {
+  "name": "GetModelsDevSuggestions",
+  "type": "query",
+  "variables": [
+   {
+    "name": "providerType",
+    "type": "String!"
+   }
+  ],
+  "root": "getModelsDevSuggestions",
+  "source": "template"
+ },
+ {
+  "name": "GetPublicWorkspaceDataByDomain",
+  "type": "query",
+  "variables": [
+   {
+    "name": "origin",
+    "type": "String!"
+   }
+  ],
+  "root": "getPublicWorkspaceDataByDomain",
+  "source": "document"
+ },
+ {
+  "name": "GetPublicWorkspaceDataById",
+  "type": "query",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "getPublicWorkspaceDataById",
+  "source": "document"
+ },
+ {
+  "name": "GetQueueJobs",
+  "type": "query",
+  "variables": [
+   {
+    "name": "queueName",
+    "type": "String!"
+   },
+   {
+    "name": "state",
+    "type": "JobState!"
+   },
+   {
+    "name": "limit",
+    "type": "Int"
+   },
+   {
+    "name": "offset",
+    "type": "Int"
+   }
+  ],
+  "root": "getQueueJobs",
+  "source": "document"
+ },
+ {
+  "name": "GetQueueMetrics",
+  "type": "query",
+  "variables": [
+   {
+    "name": "queueName",
+    "type": "String!"
+   },
+   {
+    "name": "timeRange",
+    "type": "QueueMetricsTimeRange"
+   }
+  ],
+  "root": "getQueueMetrics",
+  "source": "document"
+ },
+ {
+  "name": "GetResourceCreditUsage",
+  "type": "query",
+  "variables": [],
+  "root": "getResourceCreditUsage",
+  "source": "document"
+ },
+ {
+  "name": "GetRoles",
+  "type": "query",
+  "variables": [],
+  "root": "getRoles",
+  "source": "document"
+ },
+ {
+  "name": "GetServerAdmins",
+  "type": "query",
+  "variables": [],
+  "root": "getServerAdmins",
+  "source": "document"
+ },
+ {
+  "name": "GetSigningKeys",
+  "type": "query",
+  "variables": [],
+  "root": "getSigningKeys",
+  "source": "template"
+ },
+ {
+  "name": "GetSSOIdentityProviders",
+  "type": "query",
+  "variables": [],
+  "root": "getSSOIdentityProviders",
+  "source": "document"
+ },
+ {
+  "name": "GetSystemHealthStatus",
+  "type": "query",
+  "variables": [],
+  "root": "getSystemHealthStatus",
+  "source": "document"
+ },
+ {
+  "name": "GetTimelineCalendarEventsFromObjectRecord",
+  "type": "query",
+  "variables": [
+   {
+    "name": "objectNameSingular",
+    "type": "String!"
+   },
+   {
+    "name": "recordId",
+    "type": "UUID!"
+   },
+   {
+    "name": "page",
+    "type": "Int!"
+   },
+   {
+    "name": "pageSize",
+    "type": "Int!"
+   }
+  ],
+  "root": "getTimelineCalendarEventsFromObjectRecord",
+  "source": "template"
+ },
+ {
+  "name": "GetTimelineThreadsFromObjectRecord",
+  "type": "query",
+  "variables": [
+   {
+    "name": "objectNameSingular",
+    "type": "String!"
+   },
+   {
+    "name": "recordId",
+    "type": "UUID!"
+   },
+   {
+    "name": "page",
+    "type": "Int!"
+   },
+   {
+    "name": "pageSize",
+    "type": "Int!"
+   }
+  ],
+  "root": "getTimelineThreadsFromObjectRecord",
+  "source": "template"
+ },
+ {
+  "name": "GetToolIndex",
+  "type": "query",
+  "variables": [],
+  "root": "getToolIndex",
+  "source": "document"
+ },
+ {
+  "name": "GetToolInputSchema",
+  "type": "query",
+  "variables": [
+   {
+    "name": "toolName",
+    "type": "String!"
+   }
+  ],
+  "root": "getToolInputSchema",
+  "source": "document"
+ },
+ {
+  "name": "GetUpgradeStatus",
+  "type": "query",
+  "variables": [
+   {
+    "name": "workspaceIds",
+    "type": "[UUID]!"
+   }
+  ],
+  "root": "getUpgradeStatus",
+  "source": "document"
+ },
+ {
+  "name": "GetUsageAnalytics",
+  "type": "query",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UsageAnalyticsInput"
+   }
+  ],
+  "root": "getUsageAnalytics",
+  "source": "document"
+ },
+ {
+  "name": "GetVersionInfo",
+  "type": "query",
+  "variables": [],
+  "root": "versionInfo",
+  "source": "document"
+ },
+ {
+  "name": "GetWebhook",
+  "type": "query",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "webhook",
+  "source": "document"
+ },
+ {
+  "name": "GetWebhooks",
+  "type": "query",
+  "variables": [],
+  "root": "webhooks",
+  "source": "document"
+ },
+ {
+  "name": "GetWorkflowVersionContent",
+  "type": "query",
+  "variables": [
+   {
+    "name": "workflowVersionId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "workflowVersionContent",
+  "source": "template"
+ },
+ {
+  "name": "GetWorkspaceCreationDefaults",
+  "type": "query",
+  "variables": [],
+  "root": "getWorkspaceCreationDefaults",
+  "source": "document"
+ },
+ {
+  "name": "GetWorkspaceFromInviteHash",
+  "type": "query",
+  "variables": [
+   {
+    "name": "inviteHash",
+    "type": "String!"
+   }
+  ],
+  "root": "findWorkspaceFromInviteHash",
+  "source": "document"
+ },
+ {
+  "name": "GetWorkspaceInvitations",
+  "type": "query",
+  "variables": [],
+  "root": "findWorkspaceInvitations",
+  "source": "document"
+ },
+ {
+  "name": "GithubClaimAuthorizationUrl",
+  "type": "query",
+  "variables": [
+   {
+    "name": "applicationRegistrationId",
+    "type": "String!"
+   }
+  ],
+  "root": "githubClaimAuthorizationUrl",
+  "source": "document"
+ },
+ {
+  "name": "GoBackToPreviousOnboardingStep",
+  "type": "mutation",
+  "variables": [],
+  "root": "goBackToPreviousOnboardingStep",
+  "source": "document"
+ },
+ {
+  "name": "GrantWorkspaceCredits",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "workspaceId",
+    "type": "UUID!"
+   },
+   {
+    "name": "amount",
+    "type": "Float!"
+   },
+   {
+    "name": "type",
+    "type": "BillingCreditGrantType!"
+   },
+   {
+    "name": "reason",
+    "type": "String"
+   },
+   {
+    "name": "expiresInDays",
+    "type": "Int"
+   },
+   {
+    "name": "clientOperationId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "grantWorkspaceCredits",
+  "source": "template"
+ },
+ {
+  "name": "Impersonate",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "userId",
+    "type": "UUID!"
+   },
+   {
+    "name": "workspaceId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "impersonate",
+  "source": "document"
+ },
+ {
+  "name": "initiateOTPProvisioning",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "loginToken",
+    "type": "String!"
+   },
+   {
+    "name": "origin",
+    "type": "String!"
+   }
+  ],
+  "root": "initiateOTPProvisioning",
+  "source": "document"
+ },
+ {
+  "name": "initiateOTPProvisioningForAuthenticatedUser",
+  "type": "mutation",
+  "variables": [],
+  "root": "initiateOTPProvisioningForAuthenticatedUser",
+  "source": "document"
+ },
+ {
+  "name": "IntrospectionQuery",
+  "type": "query",
+  "variables": [],
+  "root": "__schema",
+  "source": "template"
+ },
+ {
+  "name": "IsApplicationStopped",
+  "type": "query",
+  "variables": [
+   {
+    "name": "applicationUniversalIdentifier",
+    "type": "String!"
+   }
+  ],
+  "root": "isApplicationStopped",
+  "source": "document"
+ },
+ {
+  "name": "IsMaintenanceModeBannerDismissed",
+  "type": "query",
+  "variables": [],
+  "root": "isMaintenanceModeBannerDismissed",
+  "source": "template"
+ },
+ {
+  "name": "LineChartData",
+  "type": "query",
+  "variables": [
+   {
+    "name": "input",
+    "type": "LineChartDataInput!"
+   }
+  ],
+  "root": "lineChartData",
+  "source": "document"
+ },
+ {
+  "name": "listPlans",
+  "type": "query",
+  "variables": [],
+  "root": "listPlans",
+  "source": "document"
+ },
+ {
+  "name": "MessageSuppressions",
+  "type": "query",
+  "variables": [
+   {
+    "name": "input",
+    "type": "FindMessageSuppressionsInput!"
+   }
+  ],
+  "root": "messageSuppressions",
+  "source": "document"
+ },
+ {
+  "name": "MetadataTranslations",
+  "type": "query",
+  "variables": [
+   {
+    "name": "input",
+    "type": "MetadataTranslationsInput!"
+   }
+  ],
+  "root": "metadataTranslations",
+  "source": "document"
+ },
+ {
+  "name": "MostlyEmptyFieldMetadataIds",
+  "type": "query",
+  "variables": [
+   {
+    "name": "objectMetadataId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "mostlyEmptyFieldMetadataIds",
+  "source": "template"
+ },
+ {
+  "name": "MyCalendarChannels",
+  "type": "query",
+  "variables": [
+   {
+    "name": "connectedAccountId",
+    "type": "UUID"
+   }
+  ],
+  "root": "myCalendarChannels",
+  "source": "template"
+ },
+ {
+  "name": "MyConnectedAccounts",
+  "type": "query",
+  "variables": [],
+  "root": "myConnectedAccounts",
+  "source": "template"
+ },
+ {
+  "name": "MyMessageChannels",
+  "type": "query",
+  "variables": [
+   {
+    "name": "connectedAccountId",
+    "type": "UUID"
+   }
+  ],
+  "root": "myMessageChannels",
+  "source": "template"
+ },
+ {
+  "name": "MyMessageFolders",
+  "type": "query",
+  "variables": [
+   {
+    "name": "messageChannelId",
+    "type": "UUID"
+   }
+  ],
+  "root": "myMessageFolders",
+  "source": "template"
+ },
+ {
+  "name": "ObjectMetadataItems",
+  "type": "query",
+  "variables": [],
+  "root": "objects",
+  "source": "template"
+ },
+ {
+  "name": "ObjectRecordCounts",
+  "type": "query",
+  "variables": [],
+  "root": "objectRecordCounts",
+  "source": "template"
+ },
+ {
+  "name": "PieChartData",
+  "type": "query",
+  "variables": [
+   {
+    "name": "input",
+    "type": "PieChartDataInput!"
+   }
+  ],
+  "root": "pieChartData",
+  "source": "document"
+ },
+ {
+  "name": "PreviewMessageCampaignAudience",
+  "type": "query",
+  "variables": [
+   {
+    "name": "input",
+    "type": "PreviewMessageCampaignAudienceInput!"
+   }
+  ],
+  "root": "previewMessageCampaignAudience",
+  "source": "template"
+ },
+ {
+  "name": "RefreshEnterpriseValidityToken",
+  "type": "mutation",
+  "variables": [],
+  "root": "refreshEnterpriseValidityToken",
+  "source": "template"
+ },
+ {
+  "name": "RefreshUpgradeStatus",
+  "type": "mutation",
+  "variables": [],
+  "root": "refreshUpgradeStatus",
+  "source": "document"
+ },
+ {
+  "name": "ReleaseEnterpriseServerBinding",
+  "type": "mutation",
+  "variables": [],
+  "root": "releaseEnterpriseServerBinding",
+  "source": "template"
+ },
+ {
+  "name": "RemoveAiProvider",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "providerName",
+    "type": "String!"
+   }
+  ],
+  "root": "removeAiProvider",
+  "source": "template"
+ },
+ {
+  "name": "RemoveModelFromProvider",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "providerName",
+    "type": "String!"
+   },
+   {
+    "name": "modelName",
+    "type": "String!"
+   }
+  ],
+  "root": "removeModelFromProvider",
+  "source": "template"
+ },
+ {
+  "name": "RemoveQueryFromEventStream",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "RemoveQueryFromEventStreamInput!"
+   }
+  ],
+  "root": "removeQueryFromEventStream",
+  "source": "template"
+ },
+ {
+  "name": "RenameChatThread",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   },
+   {
+    "name": "title",
+    "type": "String!"
+   }
+  ],
+  "root": "renameChatThread",
+  "source": "document"
+ },
+ {
+  "name": "RenewApplicationToken",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "applicationRefreshToken",
+    "type": "String!"
+   }
+  ],
+  "root": "renewApplicationToken",
+  "source": "document"
+ },
+ {
+  "name": "ResendEmailVerificationToken",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "email",
+    "type": "String!"
+   },
+   {
+    "name": "origin",
+    "type": "String!"
+   }
+  ],
+  "root": "resendEmailVerificationToken",
+  "source": "document"
+ },
+ {
+  "name": "ResendWorkspaceInvitation",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "appTokenId",
+    "type": "String!"
+   }
+  ],
+  "root": "resendWorkspaceInvitation",
+  "source": "document"
+ },
+ {
+  "name": "ResetCommandMenuItem",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "resetCommandMenuItem",
+  "source": "template"
+ },
+ {
+  "name": "ResetPageLayoutTabToDefault",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "String!"
+   }
+  ],
+  "root": "resetPageLayoutTabToDefault",
+  "source": "template"
+ },
+ {
+  "name": "ResetPageLayoutToDefault",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "String!"
+   }
+  ],
+  "root": "resetPageLayoutToDefault",
+  "source": "template"
+ },
+ {
+  "name": "ResetPageLayoutWidgetToDefault",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "String!"
+   }
+  ],
+  "root": "resetPageLayoutWidgetToDefault",
+  "source": "document"
+ },
+ {
+  "name": "ResetTimelineActivityType",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "resetTimelineActivityType",
+  "source": "document"
+ },
+ {
+  "name": "RetryChatMessage",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "threadId",
+    "type": "UUID!"
+   },
+   {
+    "name": "modelId",
+    "type": "String"
+   }
+  ],
+  "root": "retryChatMessage",
+  "source": "template"
+ },
+ {
+  "name": "RetryJobs",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "queueName",
+    "type": "String!"
+   },
+   {
+    "name": "jobIds",
+    "type": "[String]!"
+   }
+  ],
+  "root": "retryJobs",
+  "source": "document"
+ },
+ {
+  "name": "RetryWorkflowRun",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "workflowRunId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "retryWorkflowRun",
+  "source": "document"
+ },
+ {
+  "name": "RevokeAllOtherUserSessions",
+  "type": "mutation",
+  "variables": [],
+  "root": "revokeAllOtherUserSessions",
+  "source": "document"
+ },
+ {
+  "name": "RevokeApiKey",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "RevokeApiKeyInput!"
+   }
+  ],
+  "root": "revokeApiKey",
+  "source": "document"
+ },
+ {
+  "name": "RevokeSigningKey",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "revokeSigningKey",
+  "source": "document"
+ },
+ {
+  "name": "RevokeUserSession",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "userSessionId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "revokeUserSession",
+  "source": "document"
+ },
+ {
+  "name": "RevokeWorkspaceCreditGrant",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "workspaceId",
+    "type": "UUID!"
+   },
+   {
+    "name": "creditGrantId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "revokeWorkspaceCreditGrant",
+  "source": "template"
+ },
+ {
+  "name": "RotateApplicationRegistrationClientSecret",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "String!"
+   }
+  ],
+  "root": "rotateApplicationRegistrationClientSecret",
+  "source": "document"
+ },
+ {
+  "name": "RunEvaluationInput",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "agentId",
+    "type": "UUID!"
+   },
+   {
+    "name": "input",
+    "type": "String!"
+   }
+  ],
+  "root": "runEvaluationInput",
+  "source": "template"
+ },
+ {
+  "name": "RunWorkflowVersion",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "RunWorkflowVersionInput!"
+   }
+  ],
+  "root": "runWorkflowVersion",
+  "source": "template"
+ },
+ {
+  "name": "SaveImapSmtpCaldavAccount",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "handle",
+    "type": "String!"
+   },
+   {
+    "name": "connectionParameters",
+    "type": "EmailAccountConnectionParameters!"
+   },
+   {
+    "name": "id",
+    "type": "UUID"
+   }
+  ],
+  "root": "saveImapSmtpCaldavAccount",
+  "source": "document"
+ },
+ {
+  "name": "Search",
+  "type": "query",
+  "variables": [
+   {
+    "name": "searchInput",
+    "type": "String!"
+   },
+   {
+    "name": "limit",
+    "type": "Int!"
+   },
+   {
+    "name": "after",
+    "type": "String"
+   },
+   {
+    "name": "excludedObjectNameSingulars",
+    "type": "[String]"
+   },
+   {
+    "name": "includedObjectNameSingulars",
+    "type": "[String]"
+   },
+   {
+    "name": "filter",
+    "type": "ObjectRecordFilterInput"
+   }
+  ],
+  "root": "search",
+  "source": "document"
+ },
+ {
+  "name": "SendChatMessage",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "threadId",
+    "type": "UUID!"
+   },
+   {
+    "name": "text",
+    "type": "String!"
+   },
+   {
+    "name": "messageId",
+    "type": "UUID!"
+   },
+   {
+    "name": "browsingContext",
+    "type": "JSON"
+   },
+   {
+    "name": "modelId",
+    "type": "String"
+   },
+   {
+    "name": "fileAttachments",
+    "type": "[FileAttachmentInput!]"
+   }
+  ],
+  "root": "sendChatMessage",
+  "source": "template"
+ },
+ {
+  "name": "SendEmail",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "SendEmailInput!"
+   }
+  ],
+  "root": "sendEmail",
+  "source": "template"
+ },
+ {
+  "name": "SendInvitations",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "emails",
+    "type": "[String]!"
+   },
+   {
+    "name": "roleId",
+    "type": "UUID"
+   }
+  ],
+  "root": "sendInvitations",
+  "source": "document"
+ },
+ {
+  "name": "SendMessageCampaign",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "SendMessageCampaignInput!"
+   }
+  ],
+  "root": "sendMessageCampaign",
+  "source": "template"
+ },
+ {
+  "name": "SendMessageCampaignTest",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "SendMessageCampaignTestInput!"
+   }
+  ],
+  "root": "sendMessageCampaignTest",
+  "source": "template"
+ },
+ {
+  "name": "SetAdminAiModelEnabled",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "modelId",
+    "type": "String!"
+   },
+   {
+    "name": "enabled",
+    "type": "Boolean!"
+   }
+  ],
+  "root": "setAdminAiModelEnabled",
+  "source": "document"
+ },
+ {
+  "name": "SetAdminAiModelsEnabled",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "modelIds",
+    "type": "[String!]!"
+   },
+   {
+    "name": "enabled",
+    "type": "Boolean!"
+   }
+  ],
+  "root": "setAdminAiModelsEnabled",
+  "source": "template"
+ },
+ {
+  "name": "SetAdminDefaultAiModel",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "tier",
+    "type": "AiModelTier!"
+   },
+   {
+    "name": "modelId",
+    "type": "String!"
+   }
+  ],
+  "root": "setAdminDefaultAiModel",
+  "source": "template"
+ },
+ {
+  "name": "SetEnterpriseKey",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "enterpriseKey",
+    "type": "String!"
+   }
+  ],
+  "root": "setEnterpriseKey",
+  "source": "template"
+ },
+ {
+  "name": "SetMaintenanceMode",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "startAt",
+    "type": "DateTime!"
+   },
+   {
+    "name": "endAt",
+    "type": "DateTime!"
+   },
+   {
+    "name": "link",
+    "type": "String"
+   }
+  ],
+  "root": "setMaintenanceMode",
+  "source": "template"
+ },
+ {
+  "name": "SetResourceCreditSubscriptionPrice",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "priceId",
+    "type": "String!"
+   }
+  ],
+  "root": "setResourceCreditSubscriptionPrice",
+  "source": "document"
+ },
+ {
+  "name": "SignIn",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "email",
+    "type": "String!"
+   },
+   {
+    "name": "password",
+    "type": "String!"
+   },
+   {
+    "name": "captchaToken",
+    "type": "String"
+   }
+  ],
+  "root": "signIn",
+  "source": "document"
+ },
+ {
+  "name": "SignOut",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "refreshToken",
+    "type": "String"
+   }
+  ],
+  "root": "signOut",
+  "source": "document"
+ },
+ {
+  "name": "SignUp",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "email",
+    "type": "String!"
+   },
+   {
+    "name": "password",
+    "type": "String!"
+   },
+   {
+    "name": "captchaToken",
+    "type": "String"
+   },
+   {
+    "name": "locale",
+    "type": "String"
+   },
+   {
+    "name": "verifyEmailRedirectPath",
+    "type": "String"
+   }
+  ],
+  "root": "signUp",
+  "source": "document"
+ },
+ {
+  "name": "SignUpInNewWorkspace",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "SignUpInNewWorkspaceInput"
+   }
+  ],
+  "root": "signUpInNewWorkspace",
+  "source": "document"
+ },
+ {
+  "name": "SignUpInWorkspace",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "email",
+    "type": "String!"
+   },
+   {
+    "name": "password",
+    "type": "String!"
+   },
+   {
+    "name": "workspaceInviteHash",
+    "type": "String"
+   },
+   {
+    "name": "workspacePersonalInviteToken",
+    "type": "String"
+   },
+   {
+    "name": "captchaToken",
+    "type": "String"
+   },
+   {
+    "name": "workspaceId",
+    "type": "UUID"
+   },
+   {
+    "name": "locale",
+    "type": "String"
+   },
+   {
+    "name": "verifyEmailRedirectPath",
+    "type": "String"
+   }
+  ],
+  "root": "signUpInWorkspace",
+  "source": "document"
+ },
+ {
+  "name": "SkipSyncEmailOnboardingStep",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "isAutoSkipped",
+    "type": "Boolean!"
+   }
+  ],
+  "root": "skipSyncEmailOnboardingStep",
+  "source": "document"
+ },
+ {
+  "name": "StartChannelSync",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "connectedAccountId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "startChannelSync",
+  "source": "document"
+ },
+ {
+  "name": "StartWorkspaceSetupChat",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "companyContext",
+    "type": "JSON"
+   },
+   {
+    "name": "personContext",
+    "type": "JSON"
+   }
+  ],
+  "root": "startWorkspaceSetupChat",
+  "source": "document"
+ },
+ {
+  "name": "StopAgentChatStream",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "threadId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "stopAgentChatStream",
+  "source": "template"
+ },
+ {
+  "name": "StopImpersonation",
+  "type": "mutation",
+  "variables": [],
+  "root": "stopImpersonation",
+  "source": "document"
+ },
+ {
+  "name": "StopWorkflowRun",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "workflowRunId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "stopWorkflowRun",
+  "source": "document"
+ },
+ {
+  "name": "SubmitFormStep",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "SubmitFormStepInput!"
+   }
+  ],
+  "root": "submitFormStep",
+  "source": "template"
+ },
+ {
+  "name": "SwitchBillingPlan",
+  "type": "mutation",
+  "variables": [],
+  "root": "switchBillingPlan",
+  "source": "document"
+ },
+ {
+  "name": "SwitchSubscriptionInterval",
+  "type": "mutation",
+  "variables": [],
+  "root": "switchSubscriptionInterval",
+  "source": "document"
+ },
+ {
+  "name": "SyncMarketplaceCatalog",
+  "type": "mutation",
+  "variables": [],
+  "root": "syncMarketplaceCatalog",
+  "source": "document"
+ },
+ {
+  "name": "TestHttpRequest",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "TestHttpRequestInput!"
+   }
+  ],
+  "root": "testHttpRequest",
+  "source": "template"
+ },
+ {
+  "name": "TrackAnalytics",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "type",
+    "type": "AnalyticsType!"
+   },
+   {
+    "name": "event",
+    "type": "String"
+   },
+   {
+    "name": "name",
+    "type": "String"
+   },
+   {
+    "name": "properties",
+    "type": "JSON"
+   }
+  ],
+  "root": "trackAnalytics",
+  "source": "document"
+ },
+ {
+  "name": "TransferApplicationRegistrationOwnership",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "applicationRegistrationId",
+    "type": "String!"
+   },
+   {
+    "name": "targetWorkspaceSubdomain",
+    "type": "String!"
+   }
+  ],
+  "root": "transferApplicationRegistrationOwnership",
+  "source": "document"
+ },
+ {
+  "name": "TriggerInstallApplicationJob",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "TriggerInstallApplicationJobInput!"
+   }
+  ],
+  "root": "triggerInstallApplicationJob",
+  "source": "document"
+ },
+ {
+  "name": "TriggerInstallAppsOnboardingStep",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "universalIdentifiers",
+    "type": "[String]!"
+   },
+   {
+    "name": "isAutoSkipped",
+    "type": "Boolean!"
+   }
+  ],
+  "root": "triggerInstallAppsOnboardingStep",
+  "source": "document"
+ },
+ {
+  "name": "TriggerUninstallApplicationJob",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "TriggerUninstallApplicationJobInput!"
+   }
+  ],
+  "root": "triggerUninstallApplicationJob",
+  "source": "document"
+ },
+ {
+  "name": "UnarchiveChatThread",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   }
+  ],
+  "root": "unarchiveChatThread",
+  "source": "document"
+ },
+ {
+  "name": "UnsubscribeTopics",
+  "type": "query",
+  "variables": [],
+  "root": "unsubscribeTopics",
+  "source": "template"
+ },
+ {
+  "name": "UpdateAdminApplicationRegistration",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "AdminUpdateApplicationRegistrationInput!"
+   }
+  ],
+  "root": "updateAdminApplicationRegistration",
+  "source": "document"
+ },
+ {
+  "name": "UpdateAdminApplicationRegistrationVariable",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateApplicationRegistrationVariableInput!"
+   }
+  ],
+  "root": "updateAdminApplicationRegistrationVariable",
+  "source": "document"
+ },
+ {
+  "name": "UpdateApiKey",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateApiKeyInput!"
+   }
+  ],
+  "root": "updateApiKey",
+  "source": "document"
+ },
+ {
+  "name": "UpdateApplication",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "UUID!"
+   },
+   {
+    "name": "input",
+    "type": "UpdateApplicationInput!"
+   }
+  ],
+  "root": "updateApplication",
+  "source": "document"
+ },
+ {
+  "name": "UpdateApplicationRegistration",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateApplicationRegistrationInput!"
+   }
+  ],
+  "root": "updateApplicationRegistration",
+  "source": "document"
+ },
+ {
+  "name": "UpdateApplicationRegistrationVariable",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateApplicationRegistrationVariableInput!"
+   }
+  ],
+  "root": "updateApplicationRegistrationVariable",
+  "source": "document"
+ },
+ {
+  "name": "UpdateCalendarChannel",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateCalendarChannelInput!"
+   }
+  ],
+  "root": "updateCalendarChannel",
+  "source": "template"
+ },
+ {
+  "name": "UpdateCommandMenuItem",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateCommandMenuItemInput!"
+   }
+  ],
+  "root": "updateCommandMenuItem",
+  "source": "template"
+ },
+ {
+  "name": "UpdateDatabaseConfigVariable",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "key",
+    "type": "String!"
+   },
+   {
+    "name": "value",
+    "type": "JSON!"
+   }
+  ],
+  "root": "updateDatabaseConfigVariable",
+  "source": "document"
+ },
+ {
+  "name": "UpdateEmailGroupChannel",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateEmailGroupChannelInput!"
+   }
+  ],
+  "root": "updateEmailGroupChannel",
+  "source": "template"
+ },
+ {
+  "name": "UpdateLabPublicFeatureFlag",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateLabPublicFeatureFlagInput!"
+   }
+  ],
+  "root": "updateLabPublicFeatureFlag",
+  "source": "document"
+ },
+ {
+  "name": "UpdateManyNavigationMenuItems",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "inputs",
+    "type": "[UpdateOneNavigationMenuItemInput]!"
+   }
+  ],
+  "root": "updateManyNavigationMenuItems",
+  "source": "document"
+ },
+ {
+  "name": "UpdateManyViewGroups",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "inputs",
+    "type": "[UpdateViewGroupInput]!"
+   }
+  ],
+  "root": "updateManyViewGroups",
+  "source": "document"
+ },
+ {
+  "name": "UpdateMessageChannel",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateMessageChannelInput!"
+   }
+  ],
+  "root": "updateMessageChannel",
+  "source": "template"
+ },
+ {
+  "name": "UpdateMessageFolders",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateMessageFoldersInput!"
+   }
+  ],
+  "root": "updateMessageFolders",
+  "source": "template"
+ },
+ {
+  "name": "UpdateOneAgent",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateAgentInput!"
+   }
+  ],
+  "root": "updateOneAgent",
+  "source": "document"
+ },
+ {
+  "name": "UpdateOneApplicationVariable",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "key",
+    "type": "String!"
+   },
+   {
+    "name": "value",
+    "type": "String!"
+   },
+   {
+    "name": "applicationId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "updateOneApplicationVariable",
+  "source": "document"
+ },
+ {
+  "name": "UpdateOneFieldMetadataItem",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "idToUpdate",
+    "type": "UUID!"
+   },
+   {
+    "name": "updatePayload",
+    "type": "UpdateFieldInput!"
+   }
+  ],
+  "root": "updateOneField",
+  "source": "document"
+ },
+ {
+  "name": "UpdateOneLogicFunction",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateLogicFunctionFromSourceInput!"
+   }
+  ],
+  "root": "updateOneLogicFunction",
+  "source": "template"
+ },
+ {
+  "name": "UpdateOneObjectMetadataItem",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "idToUpdate",
+    "type": "UUID!"
+   },
+   {
+    "name": "updatePayload",
+    "type": "UpdateObjectPayload!"
+   }
+  ],
+  "root": "updateOneObject",
+  "source": "document"
+ },
+ {
+  "name": "UpdateOneRole",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "updateRoleInput",
+    "type": "UpdateRoleInput!"
+   }
+  ],
+  "root": "updateOneRole",
+  "source": "document"
+ },
+ {
+  "name": "UpdatePageLayoutWithTabsAndWidgets",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "String!"
+   },
+   {
+    "name": "input",
+    "type": "UpdatePageLayoutWithTabsInput!"
+   }
+  ],
+  "root": "updatePageLayoutWithTabsAndWidgets",
+  "source": "document"
+ },
+ {
+  "name": "UpdatePasswordViaResetToken",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "token",
+    "type": "String!"
+   },
+   {
+    "name": "newPassword",
+    "type": "String!"
+   }
+  ],
+  "root": "updatePasswordViaResetToken",
+  "source": "document"
+ },
+ {
+  "name": "UpdateServerAdminAccess",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "userId",
+    "type": "UUID!"
+   },
+   {
+    "name": "canAccessFullAdminPanel",
+    "type": "Boolean"
+   },
+   {
+    "name": "canImpersonate",
+    "type": "Boolean"
+   },
+   {
+    "name": "otp",
+    "type": "String"
+   }
+  ],
+  "root": "updateServerAdminAccess",
+  "source": "document"
+ },
+ {
+  "name": "UpdateSkill",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateSkillInput!"
+   }
+  ],
+  "root": "updateSkill",
+  "source": "document"
+ },
+ {
+  "name": "UpdateTimelineActivityTypeIsActive",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateTimelineActivityTypeInput!"
+   }
+  ],
+  "root": "updateTimelineActivityType",
+  "source": "document"
+ },
+ {
+  "name": "UpdateUnsubscribeTopic",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateUnsubscribeTopicInput!"
+   }
+  ],
+  "root": "updateUnsubscribeTopic",
+  "source": "template"
+ },
+ {
+  "name": "UpdateUsageLimit",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateUsageLimitInput!"
+   }
+  ],
+  "root": "updateUsageLimit",
+  "source": "document"
+ },
+ {
+  "name": "UpdateUserEmail",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "newEmail",
+    "type": "String!"
+   },
+   {
+    "name": "verifyEmailRedirectPath",
+    "type": "String"
+   }
+  ],
+  "root": "updateUserEmail",
+  "source": "document"
+ },
+ {
+  "name": "UpdateView",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "String!"
+   },
+   {
+    "name": "input",
+    "type": "UpdateViewInput!"
+   }
+  ],
+  "root": "updateView",
+  "source": "document"
+ },
+ {
+  "name": "UpdateViewField",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateViewFieldInput!"
+   }
+  ],
+  "root": "updateViewField",
+  "source": "document"
+ },
+ {
+  "name": "UpdateViewFilter",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateViewFilterInput!"
+   }
+  ],
+  "root": "updateViewFilter",
+  "source": "document"
+ },
+ {
+  "name": "UpdateViewFilterGroup",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "String!"
+   },
+   {
+    "name": "input",
+    "type": "UpdateViewFilterGroupInput!"
+   }
+  ],
+  "root": "updateViewFilterGroup",
+  "source": "document"
+ },
+ {
+  "name": "UpdateViewSort",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateViewSortInput!"
+   }
+  ],
+  "root": "updateViewSort",
+  "source": "document"
+ },
+ {
+  "name": "UpdateWebhook",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateWebhookInput!"
+   }
+  ],
+  "root": "updateWebhook",
+  "source": "document"
+ },
+ {
+  "name": "UpdateWorkflowRunStep",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateWorkflowRunStepInput!"
+   }
+  ],
+  "root": "updateWorkflowRunStep",
+  "source": "template"
+ },
+ {
+  "name": "UpdateWorkflowVersionPositions",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateWorkflowVersionPositionsInput!"
+   }
+  ],
+  "root": "updateWorkflowVersionPositions",
+  "source": "template"
+ },
+ {
+  "name": "UpdateWorkflowVersionStep",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateWorkflowVersionStepInput!"
+   }
+  ],
+  "root": "updateWorkflowVersionStep",
+  "source": "template"
+ },
+ {
+  "name": "UpdateWorkflowVersionTrigger",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateWorkflowVersionTriggerInput!"
+   }
+  ],
+  "root": "updateWorkflowVersionTrigger",
+  "source": "template"
+ },
+ {
+  "name": "UpdateWorkspace",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateWorkspaceInput!"
+   }
+  ],
+  "root": "updateWorkspace",
+  "source": "document"
+ },
+ {
+  "name": "UpdateWorkspaceFeatureFlag",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "workspaceId",
+    "type": "UUID!"
+   },
+   {
+    "name": "featureFlag",
+    "type": "String!"
+   },
+   {
+    "name": "value",
+    "type": "Boolean!"
+   }
+  ],
+  "root": "updateWorkspaceFeatureFlag",
+  "source": "document"
+ },
+ {
+  "name": "UpdateWorkspaceMemberRole",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "workspaceMemberId",
+    "type": "UUID!"
+   },
+   {
+    "name": "roleId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "updateWorkspaceMemberRole",
+  "source": "document"
+ },
+ {
+  "name": "UpdateWorkspaceMemberSettings",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpdateWorkspaceMemberSettingsInput!"
+   }
+  ],
+  "root": "updateWorkspaceMemberSettings",
+  "source": "template"
+ },
+ {
+  "name": "UpgradeApplication",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "appRegistrationId",
+    "type": "String!"
+   },
+   {
+    "name": "targetVersion",
+    "type": "String!"
+   }
+  ],
+  "root": "upgradeApplication",
+  "source": "document"
+ },
+ {
+  "name": "UploadNewWorkspaceLogo",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "workspaceId",
+    "type": "String!"
+   },
+   {
+    "name": "file",
+    "type": "Upload!"
+   }
+  ],
+  "root": "uploadNewWorkspaceLogo",
+  "source": "document"
+ },
+ {
+  "name": "UploadWorkspaceLogo",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "file",
+    "type": "Upload!"
+   }
+  ],
+  "root": "uploadWorkspaceLogo",
+  "source": "document"
+ },
+ {
+  "name": "UploadWorkspaceMemberProfilePicture",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "file",
+    "type": "Upload!"
+   }
+  ],
+  "root": "uploadWorkspaceMemberProfilePicture",
+  "source": "document"
+ },
+ {
+  "name": "UpsertFieldPermissions",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "upsertFieldPermissionsInput",
+    "type": "UpsertFieldPermissionsInput!"
+   }
+  ],
+  "root": "upsertFieldPermissions",
+  "source": "document"
+ },
+ {
+  "name": "UpsertFieldsWidget",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpsertFieldsWidgetInput!"
+   }
+  ],
+  "root": "upsertFieldsWidget",
+  "source": "template"
+ },
+ {
+  "name": "UpsertObjectPermissions",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "upsertObjectPermissionsInput",
+    "type": "UpsertObjectPermissionsInput!"
+   }
+  ],
+  "root": "upsertObjectPermissions",
+  "source": "document"
+ },
+ {
+  "name": "UpsertPermissionFlags",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "upsertPermissionFlagsInput",
+    "type": "UpsertPermissionFlagsInput!"
+   }
+  ],
+  "root": "upsertPermissionFlags",
+  "source": "document"
+ },
+ {
+  "name": "UpsertRowLevelPermissionPredicates",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpsertRowLevelPermissionPredicatesInput!"
+   }
+  ],
+  "root": "upsertRowLevelPermissionPredicates",
+  "source": "template"
+ },
+ {
+  "name": "UpsertViewWidget",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UpsertViewWidgetInput!"
+   }
+  ],
+  "root": "upsertViewWidget",
+  "source": "template"
+ },
+ {
+  "name": "UsageQuotaDefinitions",
+  "type": "query",
+  "variables": [],
+  "root": "usageQuotaDefinitions",
+  "source": "document"
+ },
+ {
+  "name": "UsageQuotaScopeConsumption",
+  "type": "query",
+  "variables": [
+   {
+    "name": "input",
+    "type": "UsageQuotaScopeInput!"
+   }
+  ],
+  "root": "usageQuotaScopeConsumption",
+  "source": "document"
+ },
+ {
+  "name": "UsageQuotasWithConsumption",
+  "type": "query",
+  "variables": [],
+  "root": "usageQuotasWithConsumption",
+  "source": "document"
+ },
+ {
+  "name": "UserLookupAdminPanel",
+  "type": "query",
+  "variables": [
+   {
+    "name": "userIdentifier",
+    "type": "String!"
+   }
+  ],
+  "root": "userLookupAdminPanel",
+  "source": "document"
+ },
+ {
+  "name": "ValidateApprovedAccessDomain",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "input",
+    "type": "ValidateApprovedAccessDomainInput!"
+   }
+  ],
+  "root": "validateApprovedAccessDomain",
+  "source": "document"
+ },
+ {
+  "name": "ValidatePasswordResetToken",
+  "type": "query",
+  "variables": [
+   {
+    "name": "token",
+    "type": "String!"
+   }
+  ],
+  "root": "validatePasswordResetToken",
+  "source": "document"
+ },
+ {
+  "name": "VerifyEmailAndGetLoginToken",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "emailVerificationToken",
+    "type": "String!"
+   },
+   {
+    "name": "email",
+    "type": "String!"
+   },
+   {
+    "name": "captchaToken",
+    "type": "String"
+   },
+   {
+    "name": "origin",
+    "type": "String!"
+   }
+  ],
+  "root": "verifyEmailAndGetLoginToken",
+  "source": "document"
+ },
+ {
+  "name": "VerifyEmailAndGetWorkspaceAgnosticToken",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "emailVerificationToken",
+    "type": "String!"
+   },
+   {
+    "name": "email",
+    "type": "String!"
+   },
+   {
+    "name": "captchaToken",
+    "type": "String"
+   }
+  ],
+  "root": "verifyEmailAndGetWorkspaceAgnosticToken",
+  "source": "document"
+ },
+ {
+  "name": "VerifyEmailingDomain",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "id",
+    "type": "String!"
+   }
+  ],
+  "root": "verifyEmailingDomain",
+  "source": "document"
+ },
+ {
+  "name": "verifyTwoFactorAuthenticationMethodForAuthenticatedUser",
+  "type": "mutation",
+  "variables": [
+   {
+    "name": "otp",
+    "type": "String!"
+   }
+  ],
+  "root": "verifyTwoFactorAuthenticationMethodForAuthenticatedUser",
+  "source": "template"
+ },
+ {
+  "name": "WorkflowStepConnectedAccountHandle",
+  "type": "query",
+  "variables": [
+   {
+    "name": "connectedAccountId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "workflowStepConnectedAccountHandle",
+  "source": "template"
+ },
+ {
+  "name": "WorkspaceBillingAdminPanel",
+  "type": "query",
+  "variables": [
+   {
+    "name": "workspaceId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "workspaceBillingAdminPanel",
+  "source": "template"
+ },
+ {
+  "name": "WorkspaceLookupAdminPanel",
+  "type": "query",
+  "variables": [
+   {
+    "name": "workspaceId",
+    "type": "UUID!"
+   }
+  ],
+  "root": "workspaceLookupAdminPanel",
+  "source": "template"
+ }
+]

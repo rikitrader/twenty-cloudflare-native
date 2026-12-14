@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 
 const SENSITIVE_COLUMN = /(password|secret|token|credential|private.?key|refresh.?token|access.?token)/i;
 
@@ -172,4 +172,4 @@ async function main() {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) main().catch((error) => { console.error(`PostgreSQL extraction failed: ${error.message}`); process.exitCode = 1; });
+if (isMain(import.meta.url)) main().catch((error) => { console.error(`PostgreSQL extraction failed: ${error.message}`); process.exitCode = 1; });

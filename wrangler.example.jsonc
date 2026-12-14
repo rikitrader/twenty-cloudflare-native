@@ -29,11 +29,8 @@
   ],
   "ai": { "binding": "AI" },
   "d1_databases": [
-    { "binding": "OPS_DB", "database_name": "replace-ops-d1-name", "database_id": "00000000-0000-0000-0000-000000000001", "migrations_dir": "migrations" },
-    { "binding": "CRM_DB", "database_name": "replace-crm-d1-name", "database_id": "00000000-0000-0000-0000-000000000002", "migrations_dir": "migrations" }
-  ],
-  "ratelimits": [
-    { "name": "OPS_RATE_LIMITER", "namespace_id": "2001", "simple": { "limit": 60, "period": 60 } }
+    { "binding": "OPS_DB", "database_name": "replace-ops-d1-name", "database_id": "00000000-0000-4000-8000-000000000006", "migrations_dir": "migrations" },
+    { "binding": "CRM_DB", "database_name": "replace-crm-d1-name", "database_id": "00000000-0000-4000-8000-000000000007", "migrations_dir": "migrations" }
   ],
   "send_email": [
     { "name": "OPS_ALERT_EMAIL", "destination_address": "operator@example.com", "allowed_sender_addresses": ["alerts@example.com"] },
@@ -48,13 +45,19 @@
     "consumers": [
       { "queue": "replace-events-queue", "max_retries": 3, "dead_letter_queue": "replace-events-dlq" },
       { "queue": "replace-jobs-queue", "max_batch_size": 10, "max_batch_timeout": 1, "max_retries": 10, "max_concurrency": 5, "dead_letter_queue": "replace-jobs-dlq" },
-      { "queue": "replace-jobs-dlq", "max_batch_size": 10, "max_batch_timeout": 5, "max_retries": 10, "max_concurrency": 2 }
+      { "queue": "replace-jobs-dlq", "max_batch_size": 10, "max_batch_timeout": 5, "max_retries": 10, "max_concurrency": 2 },
+      { "queue": "replace-events-dlq", "max_batch_size": 10, "max_batch_timeout": 5, "max_retries": 100, "max_concurrency": 2 }
     ]
   },
   "workflows": [
     { "binding": "BACKUP_WF", "name": "replace-backup-workflow", "class_name": "BackupWorkflow" },
     { "binding": "CRM_EXPORT_WF", "name": "replace-export-workflow", "class_name": "CrmExportWorkflow" },
     { "binding": "CRM_IMPORT_WF", "name": "replace-import-workflow", "class_name": "CrmImportWorkflow" }
+  ],
+  // Requires the Workers for Platforms account entitlement. Create this exact
+  // namespace before enabling the binding; do not add it to production first.
+  "dispatch_namespaces": [
+    { "binding": "LOGIC_DISPATCH", "namespace": "twenty-crm-logic-production" }
   ],
   "triggers": { "crons": ["* * * * *", "*/15 * * * *", "0 * * * *"] },
   "vars": {
@@ -75,7 +78,12 @@
     "OPS_ALERT_FROM": "alerts@example.com",
     "OPS_ALERT_TO": "operator@example.com",
     "CRM_EMAIL_FROM": "crm@example.com",
-    "WEBHOOK_ALLOWED_HOSTS": "crm.example.com"
+    "WEBHOOK_ALLOWED_HOSTS": "crm.example.com",
+    "BILLING_PROVIDER_ENABLED": "false",
+    "STRIPE_PRO_MONTH_PRICE_ID": "replace-stripe-pro-month-price-id",
+    "STRIPE_PRO_YEAR_PRICE_ID": "replace-stripe-pro-year-price-id",
+    "STRIPE_ENTERPRISE_MONTH_PRICE_ID": "replace-stripe-enterprise-month-price-id",
+    "STRIPE_ENTERPRISE_YEAR_PRICE_ID": "replace-stripe-enterprise-year-price-id"
   },
   "observability": {
     "enabled": true,

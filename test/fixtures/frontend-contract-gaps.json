@@ -1,0 +1,552 @@
+{
+ "AddModelToProvider": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "AdminPanelTopWorkspaces": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "ApplicationRegistrationTarballUrl": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "authorizeApp": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "CallRecordingIdForCalendarEvent": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "ClaimApplicationRegistrationOwnership": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "CreateEmailGroupChannel": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "CreateOneIndexMetadataItem": {
+  "code": "NOT_IMPLEMENTED",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "DeleteApplicationRegistration": {
+  "code": "NOT_IMPLEMENTED",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "DeleteEmailGroupChannel": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "DeleteJobs": {
+  "code": "NOT_IMPLEMENTED",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "DeleteOneIndexMetadataItem": {
+  "code": "NOT_IMPLEMENTED",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "DeleteOneLogicFunction": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "DeleteSSOIdentityProvider": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "DeleteUsageLimit": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "DismissReconnectAccountBanner": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "DuplicateDashboard": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "dashboards are not exposed in this deployment"
+ },
+ "EditSSOIdentityProvider": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "EmptyMutation": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "EmptyQuery": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "EndSubscriptionTrialPeriod": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "EnrichWorkspaceCompany": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "EnterpriseCheckoutSession": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "EnterprisePortalSession": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindAdminApplicationRegistrationClaims": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindAdminApplicationRegistrationInstalledWorkspaces": {
+  "code": "NOT_IMPLEMENTED",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindAdminApplicationRegistrationStats": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindAdminApplicationRegistrationVariables": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindAllApplicationRegistrations": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindApplicationRegistrationByClientId": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindApplicationRegistrationStats": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindApplicationRegistrationVariables": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindClaimableApplicationRegistration": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindManyApplicationRegistrations": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindManyApplications": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindManyApplicationsForToolTable": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindManyAvailablePackages": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindManyMarketplaceApps": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindManyMarketplaceAppsForToolTable": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindOneAdminApplicationRegistration": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindOneApplication": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindOneApplicationByUniversalIdentifier": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindOneApplicationName": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindOneApplicationRegistration": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindOneApplicationSummary": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "FindOneLogicFunction": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetAdminAiModels": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetAdminAiUsageByWorkspace": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetAiProviders": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetApplicationSdkClientChecksums": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetAuthorizationUrlForSSO": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "getAuthTokensFromSSOExchangeToken": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetConfigVariablesGrouped": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetConnectedImapSmtpCaldavAccount": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetCustomAiProviderAccess": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetDatabaseConfigVariable": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetEmailingDomains": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetIndicatorHealthStatus": {
+  "code": "NOT_IMPLEMENTED",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetInstanceAndAllWorkspacesUpgradeStatus": {
+  "code": "NOT_IMPLEMENTED",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetLogicFunctionSourceCode": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetModelsDevProviders": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetModelsDevSuggestions": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetQueueMetrics": {
+  "code": "NOT_IMPLEMENTED",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetResourceCreditUsage": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetServerAdmins": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetSigningKeys": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetSSOIdentityProviders": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetSystemHealthStatus": {
+  "code": "NOT_IMPLEMENTED",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetToolIndex": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetToolInputSchema": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetUpgradeStatus": {
+  "code": "NOT_IMPLEMENTED",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GetUsageAnalytics": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "GithubClaimAuthorizationUrl": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "Impersonate": {
+  "code": "NOT_IMPLEMENTED",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "IsApplicationStopped": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "listPlans": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "RefreshUpgradeStatus": {
+  "code": "NOT_IMPLEMENTED",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "RemoveAiProvider": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "RemoveModelFromProvider": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "RemoveQueryFromEventStream": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "RenewApplicationToken": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "ResendEmailVerificationToken": {
+  "code": "NOT_IMPLEMENTED",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "ResetPageLayoutWidgetToDefault": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "page-layout edit mode only; its entry points (Edit layout command, Settings › Layout) are hidden"
+ },
+ "RetryJobs": {
+  "code": "NOT_IMPLEMENTED",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "RevokeSigningKey": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "RotateApplicationRegistrationClientSecret": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "SetAdminAiModelEnabled": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "SetMaintenanceMode": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "StartChannelSync": {
+  "code": "NOT_IMPLEMENTED",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "StopImpersonation": {
+  "code": "NOT_IMPLEMENTED",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "SyncMarketplaceCatalog": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "TransferApplicationRegistrationOwnership": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "TriggerInstallApplicationJob": {
+  "code": "NOT_IMPLEMENTED",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "TriggerUninstallApplicationJob": {
+  "code": "NOT_IMPLEMENTED",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "UpdateAdminApplicationRegistration": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "UpdateAdminApplicationRegistrationVariable": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "UpdateApplication": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "UpdateApplicationRegistration": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "UpdateApplicationRegistrationVariable": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "UpdateOneApplicationVariable": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "UpdateOneLogicFunction": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "UpdateServerAdminAccess": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "UpdateSkill": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "UpdateWorkspaceFeatureFlag": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "UpgradeApplication": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "UpsertFieldsWidget": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "page-layout edit mode only; its entry points (Edit layout command, Settings › Layout) are hidden"
+ },
+ "UpsertViewWidget": {
+  "code": "UNSUPPORTED_OPERATION",
+  "category": "out-of-scope",
+  "reason": "page-layout edit mode only; its entry points (Edit layout command, Settings › Layout) are hidden"
+ },
+ "UserLookupAdminPanel": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "VerifyEmailingDomain": {
+  "code": "MISSING_ROOT",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ },
+ "WorkflowStepConnectedAccountHandle": {
+  "code": "NOT_IMPLEMENTED",
+  "category": "out-of-scope",
+  "reason": "Twenty Cloud / multi-tenant SaaS surface, not used by a single-company self-hosted CRM"
+ }
+}

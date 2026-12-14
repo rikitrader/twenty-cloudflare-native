@@ -9,15 +9,19 @@ import { JSDOM } from 'jsdom';
 import { seedSql } from '../scripts/seed-crm-sample.mjs';
 
 const project = new URL('../', import.meta.url);
-const crm = process.argv[2] === 'crm';
-const restore = process.argv[2] === 'saved-session' || crm;
-const existing = restore || process.argv[2]?.includes('existing');
-const submit = process.argv[2]?.startsWith('submit-');
+const mode = process.argv[2];
+const crm = mode === 'crm';
+const createWorkspace = mode === 'create-workspace';
+const workspaceSwitch = mode === 'workspace-switch';
+const restore = process.argv[2] === 'saved-session' || crm || workspaceSwitch;
+const existing = restore || createWorkspace || process.argv[2]?.includes('existing');
+const submit = createWorkspace || workspaceSwitch || process.argv[2]?.startsWith('submit-');
 const shortPassword = process.argv[2] === 'submit-short';
 const password = shortPassword ? 'Short123!' : 'Local regression test 123!';
 const fixtureUserId = '41cd96ce-6ac3-436c-8069-ef3c3d4d118a';
 const fixtureWorkspaceId = '94a6b72c-f47a-4a60-979e-e191aeabf01b';
-const origin = 'https://twenty-crm.observatorio-publico.workers.dev';
+const secondWorkspaceId = 'a8f37ec8-8317-4d57-8bc5-a572d361cc89';
+const origin = 'https://twenty-crm.example.workers.dev';
 const bundle = await build({
   stdin: { contents: "export {handleGraphql} from './src/graphql-compat'; export {frontendClientConfig} from './src/frontend-config'; export {hashPassword,createNativeSession} from './src/native-auth';", resolveDir: fileURLToPath(project) },
   bundle:true, write:false, platform:'node', format:'esm',
@@ -36,17 +40,23 @@ if (existing) {
 }
 if (crm) db.exec(seedSql(fixtureWorkspaceId,`user:${fixtureUserId}`));
 const queries = [];
-const env = { ACCESS_REQUIRED:'true', CRM_DB:{ prepare(sql) { return { bind(...values) {
+const env = { ACCESS_REQUIRED:'true', ALLOW_PUBLIC_SIGNUP:'true', CRM_DB:{ prepare(sql) { return { bind(...values) {
   return { first:async() => db.prepare(sql).get(...values) ?? null,
     all:async() => ({results:db.prepare(sql).all(...values)}),
-    run:async() => ({success:true,meta:db.prepare(sql).run(...values)}) };
+    run:async() => { if(!/\bRETURNING\b/i.test(sql))return {success:true,meta:db.prepare(sql).run(...values)}; const results=db.prepare(sql).all(...values); return {success:true,results,meta:{changes:results.length}}; } };
 } }; }, async batch(statements) {
   db.exec('BEGIN');
   try { const results=[]; for(const s of statements) results.push(await s.run()); db.exec('COMMIT'); return results; }
   catch(error) { db.exec('ROLLBACK'); throw error; }
 } } };
+if(workspaceSwitch) {
+  db.prepare('INSERT INTO workspaces VALUES (?, ?, ?)').run(secondWorkspaceId,'Second workspace','2026-01-02');
+  db.prepare('INSERT INTO workspace_subdomains VALUES (?, ?, ?)').run('second-workspace',secondWorkspaceId,'2026-01-02');
+  db.prepare("INSERT INTO workspace_members VALUES (?, ?, 'owner', 'active', ?)").run(secondWorkspaceId,`user:${fixtureUserId}`,'2026-01-02');
+}
 let sessionCookie = '';
-const dom = new JSDOM('<!doctype html><html><head></head><body><div id="root"></div></body></html>', { url:origin, pretendToBeVisual:true });
+const startUrl = createWorkspace ? `${origin}/welcome?action=create-new-workspace` : origin;
+const dom = new JSDOM('<!doctype html><html><head></head><body><div id="root"></div></body></html>', { url:startUrl, pretendToBeVisual:true });
 const { window } = dom;
 if(restore) {
   const session = await createNativeSession(env,fixtureUserId,fixtureWorkspaceId);
@@ -113,7 +123,7 @@ globalThis.fetch = window.fetch = async (input, options) => {
   const setCookie = response.headers.get('set-cookie');
   if(setCookie) sessionCookie = setCookie.split(';')[0];
   const result = await response.clone().json();
-  queries.push({ operation:payload.operationName, query:payload.query, variables:crm&&/^FindMany|^Aggregate/.test(payload.operationName)?payload.variables:undefined, status:response.status, errors:result.errors, responseKeys:Object.keys(result.data??{}) });
+  queries.push({ operation:payload.operationName, query:payload.query, variables:crm&&/^FindMany|^Aggregate/.test(payload.operationName)?payload.variables:undefined, status:response.status, errors:result.errors, responseKeys:Object.keys(result.data??{}), currentWorkspaceId:result.data?.currentUser?.currentWorkspace?.id });
   return response;
 };
 // jsdom does not load stylesheets. Satisfy Vite's link-load wait only; this
@@ -156,12 +166,14 @@ const assertWorkspace = async () => {
   assert.equal(redirects.length, 0, 'Single-origin workspace uses SPA navigation');
 };
 const clickText = text => {
-  const item=[...document.querySelectorAll('a,button,[role="button"],div')].filter(el=>el.textContent.trim()===text && !el.querySelector('a,button,[role="button"]')).at(-1);
-  assert.ok(item, `Missing UI action ${text}`);
+  const label=[...document.querySelectorAll('a,button,[role="button"],div')].filter(el=>el.textContent.trim()===text && !el.querySelector('a,button,[role="button"]')).at(-1);
+  assert.ok(label, `Missing UI action ${text}`);
+  const item=label.closest('a,button,[role="button"],[tabindex]') ?? label;
   if(process.env.DEBUG_CRM_QUERIES==='1') console.log('Click target:',item.outerHTML,item.parentElement?.outerHTML.slice(0,1800));
   item.dispatchEvent(new window.MouseEvent('mousedown',{bubbles:true,button:0}));
   item.dispatchEvent(new window.MouseEvent('mouseup',{bubbles:true,button:0}));
   item.click();
+  return item;
 };
 try {
   const html = readFileSync(new URL('frontend/index.html', project), 'utf8');
@@ -169,6 +181,27 @@ try {
   await import(new URL(`frontend${entry}`, project).href);
   if(restore) {
     await assertWorkspace();
+    if(workspaceSwitch) {
+      clickText('Test workspace');
+      await waitFor(()=>document.body.textContent.includes('Second workspace'),'Second workspace appears in picker');
+      const secondWorkspaceLink=[...document.querySelectorAll('a')].find(link=>link.textContent.includes('Second workspace'));
+      assert.ok(secondWorkspaceLink,'Workspace picker renders a navigable anchor');
+      const switchUrl=new URL(secondWorkspaceLink.href);
+      assert.equal(switchUrl.pathname,'/verify');
+      assert.ok(switchUrl.searchParams.get('loginToken'),'Workspace anchor carries its login token');
+      assert.equal(db.prepare('SELECT workspace_id AS workspaceId FROM native_sessions WHERE id=?').get(switchUrl.searchParams.get('loginToken')).workspaceId,secondWorkspaceId,'Workspace anchor token belongs to the selected workspace');
+      // Exercise the real React Router click path: no document navigation and
+      // no white flash while the session and workspace state are replaced.
+      secondWorkspaceLink.click();
+      await waitFor(()=>queries.filter(q=>q.operation==='GetCurrentUser').length>=2 && document.body.textContent.includes('Second workspace'),'Workspace switch completes');
+      await waitFor(()=>window.location.pathname.startsWith('/objects/people'),'Workspace switch returns to People');
+      const activeSessionId=sessionCookie.split('=')[1];
+      assert.equal(db.prepare('SELECT workspace_id AS workspaceId FROM native_sessions WHERE id=?').get(activeSessionId).workspaceId,secondWorkspaceId);
+      assert.ok(!queries.some(q=>q.status>=400 || q.errors?.length),JSON.stringify(queries.map(({query,...q})=>q)));
+      assert.deepEqual(errors,[]);
+      console.log('PASS same-origin workspace switch -> selected workspace session and People route');
+      dom.window.close();db.close();process.exit(0);
+    }
     if(crm) {
       await waitFor(()=>document.body.textContent.includes('DEMO Alex'),'Seeded People table');
       clickText('Activities');
@@ -251,6 +284,21 @@ try {
       assert.equal(db.prepare('SELECT COUNT(*) AS count FROM native_users').get().count, 0);
       assert.deepEqual(errors, []);
       console.log('PASS short signup password rejected without account creation');
+      dom.window.close(); db.close(); process.exit(0);
+    }
+    if (createWorkspace) {
+      await waitFor(
+        () => queries.some(q => q.operation === 'GetWorkspaceCreationDefaults') || queries.some(q => q.status >= 400),
+        'Workspace creation transition',
+      );
+      await new Promise(resolve=>setTimeout(resolve,500));
+      console.log('Workspace creation trace:', JSON.stringify(queries.map(({query,...q})=>q)));
+      assert.ok(!queries.some(q=>q.status>=400 || q.errors?.length), JSON.stringify(queries.map(({query,...q})=>q)));
+      assert.ok(queries.some(q=>q.operation==='GetWorkspaceCreationDefaults' && q.responseKeys.includes('getWorkspaceCreationDefaults')));
+      assert.ok(!document.querySelector('input[type="password"]'), document.body.textContent);
+      assert.match(document.body.textContent, /workspace|espacio de trabajo/i);
+      assert.deepEqual(errors, []);
+      console.log('PASS credentials -> create workspace form');
       dom.window.close(); db.close(); process.exit(0);
     }
     await waitFor(() => queries.some(q => /GetCurrentUser/i.test(q.operation)) || queries.some(q=>q.status>=400), 'Credential submission');

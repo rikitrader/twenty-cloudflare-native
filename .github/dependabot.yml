@@ -7,6 +7,11 @@ updates:
     open-pull-requests-limit: 5
     labels:
       - dependencies
+    ignore:
+      # TypeScript 7 (native Go port) ships no JS compiler API; scripts/check-twenty-module-graph.mjs
+      # (run by patch:twenty) depends on ts.createSourceFile. Remove once that script is ported.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

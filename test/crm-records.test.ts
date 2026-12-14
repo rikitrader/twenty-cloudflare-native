@@ -19,7 +19,7 @@ beforeEach(() => {
   db.prepare('INSERT INTO workspaces VALUES (?, ?, ?)').run('beta', 'Beta', now);
   const prepare = (sql: string) => ({ bind(...values: unknown[]) {
     const statement = db.prepare(sql);
-    return { first: async () => statement.get(...values as never[]) ?? null, all: async () => ({results: statement.all(...values as never[])}), run: async () => ({ success: true, meta: statement.run(...values as never[]) }) };
+    return { first: async () => statement.get(...values as never[]) ?? null, all: async () => ({results: statement.all(...values as never[])}), run: async () => { if (!/\bRETURNING\b/i.test(sql)) return { success: true, meta: statement.run(...values as never[]) }; const results = statement.all(...values as never[]); return { success: true, results, meta: { changes: results.length } }; } };
   } });
   env = { CRM_DB: { prepare, batch: async (statements: {run: () => Promise<unknown>}[]) => {
     db.exec('BEGIN');
@@ -123,7 +123,7 @@ it('supports generated filter groups, full-name filtering and orderBy arrays wit
   expect((await request('AggregatePeople',{filter:vars.filter})).body).toEqual({data:{people:{__typename:'PersonConnection',totalCount:2}}});
 });
 
-it.each([{filter:{secret:{eq:'value'}}},{filter:{name:{unsafe:'x'}}},{orderBy:[{name:'DROP TABLE companies'}]},{orderBy:'name'},{limit:101},{after:'not-a-cursor'},{filter:{and:'not-an-array'}}])('rejects invalid filtering/sorting/pagination explicitly: %j', async vars => {
+it.each([{filter:{secret:{eq:'value'}}},{filter:{name:{unsafe:'x'}}},{orderBy:[{name:'DROP TABLE companies'}]},{orderBy:'name'},{limit:201},{after:'not-a-cursor'},{filter:{and:'not-an-array'}}])('rejects invalid filtering/sorting/pagination explicitly: %j', async vars => {
   expect((await request('FindManyCompanies',vars)).status).toBe(400);
 });
 
@@ -227,51 +227,63 @@ it.each(['Destroy','Delete','Restore','Update'])('rechecks lifecycle at the fina
   await createCompany();
   const initiallyDeleted = action === 'Destroy' || action === 'Restore';
   if (initiallyDeleted) db.prepare('UPDATE companies SET deleted_at = ? WHERE id = ?').run(now,companyId);
-  const prepare = env.CRM_DB!.prepare.bind(env.CRM_DB);
+  const batch = env.CRM_DB!.batch.bind(env.CRM_DB);
   let transitioned = false;
-  env.CRM_DB!.prepare = ((sql: string) => {
-    const statement = prepare(sql);
-    const bind = statement.bind.bind(statement);
-    statement.bind = (...values: unknown[]) => {
-      const bound = bind(...values);
-      const all = bound.all.bind(bound);
-      bound.all = async () => {
-        if (!transitioned && /^(UPDATE|DELETE FROM) companies/.test(sql)) {
-          transitioned = true;
-          db.prepare('UPDATE companies SET deleted_at = ?, updated_at = ? WHERE id = ?').run(initiallyDeleted ? null : '2026-09-17T12:05:00.000Z','2026-09-17T12:05:00.000Z',companyId);
-        }
-        return all();
-      };
-      return bound;
-    };
-    return statement;
-  }) as typeof env.CRM_DB.prepare;
+  env.CRM_DB!.batch = (async (statements: D1PreparedStatement[]) => {
+    transitioned = true;
+    db.prepare('UPDATE companies SET deleted_at = ?, updated_at = ? WHERE id = ?').run(initiallyDeleted ? null : '2026-09-17T12:05:00.000Z','2026-09-17T12:05:00.000Z',companyId);
+    return batch(statements);
+  }) as typeof env.CRM_DB.batch;
   const result=await request(`${action}ManyCompanies`,{filter:{id:{eq:companyId}},data:{name:'Must not overwrite'}});
   expect(transitioned).toBe(true);
   expect(result.status).toBe(200);
   expect(result.body.data[`${action.toLowerCase()}Companies`]).toEqual([]);
   expect(db.prepare('SELECT name,deleted_at,updated_at FROM companies WHERE id = ?').get(companyId)).toEqual({name:'Example company',deleted_at:initiallyDeleted ? null : '2026-09-17T12:05:00.000Z',updated_at:'2026-09-17T12:05:00.000Z'});
+  // A change that did not happen leaves no audit row and no event.
+  expect(db.prepare("SELECT action FROM crm_event_outbox WHERE object_id = ? AND action != 'created'").all(companyId)).toEqual([]);
 });
 
 it('returns a conflict rather than falsely claiming a concurrently restored single record was destroyed', async () => {
   await createCompany();
   await request('DeleteOneCompany',{idToDelete:companyId});
-  const prepare = env.CRM_DB!.prepare.bind(env.CRM_DB);
-  env.CRM_DB!.prepare = ((sql: string) => {
-    const statement = prepare(sql);
-    if (!sql.startsWith('DELETE FROM companies')) return statement;
-    const bind = statement.bind.bind(statement);
-    statement.bind = (...values: unknown[]) => {
-      const bound = bind(...values);
-      const all = bound.all.bind(bound);
-      bound.all = async () => {
-        db.prepare('UPDATE companies SET deleted_at = NULL WHERE id = ?').run(companyId);
-        return all();
-      };
-      return bound;
-    };
-    return statement;
-  }) as typeof env.CRM_DB.prepare;
+  const batch = env.CRM_DB!.batch.bind(env.CRM_DB);
+  env.CRM_DB!.batch = (async (statements: D1PreparedStatement[]) => {
+    db.prepare('UPDATE companies SET deleted_at = NULL WHERE id = ?').run(companyId);
+    return batch(statements);
+  }) as typeof env.CRM_DB.batch;
   expect((await request('DestroyOneCompany',{idToDestroy:companyId})).status).toBe(409);
   expect(db.prepare('SELECT deleted_at FROM companies WHERE id = ?').get(companyId)).toEqual({deleted_at:null});
+});
+
+it('loads a page of people with a fixed number of queries and the right related records', async () => {
+  await createCompany();
+  const people = Array.from({ length: 60 }, (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`);
+  for (const id of people) await request('CreateOnePerson', { input: { id, name: { firstName: 'P', lastName: id.slice(-2) } } });
+  for (let index = 0; index < 3; index++) await request('CreateOneOpportunity', { input: { name: `Job ${index}`, companyId, pointOfContactId: people[7] } });
+  await request('CreateOneOpportunity', { input: { name: 'Other', pointOfContactId: people[8] } });
+  // Another workspace's link to the same person ID must stay invisible.
+  db.prepare("INSERT INTO opportunities (id, workspace_id, name, stage, created_at, updated_at) VALUES ('beta-job', 'beta', 'Beta job', 'qualified', ?, ?)").run(now, now);
+  const original = env.CRM_DB!.prepare;
+  let queries = 0;
+  (env.CRM_DB as any).prepare = (sql: string) => { queries++; return original.call(env.CRM_DB, sql); };
+  const page = await request('FindManyPeople', { first: 60, orderBy: [{ id: 'AscNullsLast' }] });
+  expect(page.status).toBe(200);
+  expect(queries).toBeLessThan(15);
+  const nodes = page.body.data.people.nodes;
+  expect(nodes).toHaveLength(60);
+  expect(nodes[7].opportunities.totalCount).toBe(3);
+  expect(nodes[7].opportunities.nodes).toHaveLength(3);
+  expect(nodes[8].opportunities.nodes.map((job: any) => job.name)).toEqual(['Other']);
+  expect(nodes[9].opportunities).toMatchObject({ totalCount: 0, nodes: [] });
+  const jobs = await request('FindManyOpportunities', { first: 60 });
+  expect(jobs.body.data.opportunities.nodes.filter((job: any) => job.company?.id === companyId)).toHaveLength(3);
+});
+
+it('reports a failed read as unavailable, not as an edit conflict', async () => {
+  const original = env.CRM_DB!.prepare;
+  (env.CRM_DB as any).prepare = (sql: string) => { if (/COUNT\(\*\) AS count FROM contacts/.test(sql)) throw new Error('D1_ERROR: overloaded'); return original.call(env.CRM_DB, sql); };
+  const failed = await request('FindManyPeople');
+  expect(failed.status).toBe(503);
+  expect(failed.body.errors[0].extensions.code).toBe('RECORDS_UNAVAILABLE');
+  expect(JSON.stringify(failed.body)).not.toContain('D1_ERROR');
 });

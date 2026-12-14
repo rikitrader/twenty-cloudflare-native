@@ -7,7 +7,7 @@ interface ProbeEnv {
 }
 
 const TARGET_ORIGIN =
-  "https://twenty-crm-enterprise-staging.rikitrader.workers.dev";
+  "https://twenty-crm-enterprise-staging.example.workers.dev";
 const MAX_BODY_BYTES = 64 * 1024;
 
 function authorized(request: Request, token: string | undefined): boolean {

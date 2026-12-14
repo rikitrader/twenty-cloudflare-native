@@ -15,6 +15,41 @@ beforeEach(()=>{
 afterEach(()=>db.close());
 async function post(operationName:string,root:string,variables:Record<string,unknown>={}){const response=(await handleGraphql(new Request('https://crm.test/graphql',{method:'POST',headers:{'content-type':'application/json',cookie:`twenty_session=${session}`,'x-workspace-id':workspace},body:JSON.stringify({operationName,query:`mutation ${operationName} { ${root} { id } }`,variables})}),env))!;return{status:response.status,body:await response.json() as Record<string,any>};}
 
+it('returns step changes as micropatch diff arrays the editor can apply',async()=>{
+  const created=await post('CreateCoreWorkflow','createCoreWorkflow',{input:{name:'Diffs'}});const workflowId=created.body.data.createCoreWorkflow.id;const draft=db.prepare("SELECT id FROM native_workflow_versions WHERE workflow_id=? AND status='DRAFT'").get(workflowId) as {id:string};
+  const step=crypto.randomUUID();const changes=(await post('CreateWorkflowVersionStep','createWorkflowVersionStep',{input:{workflowVersionId:draft.id,id:step,stepType:'CREATE_RECORD',parentStepId:'trigger',position:{x:0,y:150}}})).body.data.createWorkflowVersionStep;
+  expect(changes.triggerDiff).toEqual([]);
+  expect(changes.stepsDiff).toEqual([{type:'CHANGE',path:['steps'],value:expect.arrayContaining([expect.objectContaining({id:step,type:'CREATE_RECORD'})]),oldValue:[]}]);
+});
+
+it('seeds step settings.input and mirrors edges into nextStepIds for the editor',async()=>{
+  const created=await post('CreateCoreWorkflow','createCoreWorkflow',{input:{name:'Graph'}});const workflowId=created.body.data.createCoreWorkflow.id;const draft=db.prepare("SELECT id FROM native_workflow_versions WHERE workflow_id=? AND status='DRAFT'").get(workflowId) as {id:string};
+  await post('UpdateWorkflowVersionTrigger','updateWorkflowVersionTrigger',{input:{workflowVersionId:draft.id,trigger:{type:'MANUAL',settings:{}}}});
+  const a=crypto.randomUUID(),b=crypto.randomUUID();
+  const first=(await post('CreateWorkflowVersionStep','createWorkflowVersionStep',{input:{workflowVersionId:draft.id,id:a,stepType:'CREATE_RECORD',parentStepId:'trigger'}})).body.data.createWorkflowVersionStep;
+  expect(first.triggerDiff).toEqual([expect.objectContaining({path:['trigger'],value:expect.objectContaining({nextStepIds:[a]})})]);
+  await post('CreateWorkflowVersionStep','createWorkflowVersionStep',{input:{workflowVersionId:draft.id,id:b,stepType:'SEND_EMAIL',parentStepId:'trigger',nextStepId:a}});
+  const row=db.prepare('SELECT trigger_json,steps_json FROM native_workflow_versions WHERE id=?').get(draft.id) as Record<string,string>;const steps=JSON.parse(row.steps_json);
+  expect(JSON.parse(row.trigger_json).nextStepIds).toEqual([b]);
+  expect(steps.find((step:any)=>step.id===b).nextStepIds).toEqual([a]);
+  expect(steps.find((step:any)=>step.id===a).settings.input).toEqual({objectName:'person',objectRecord:{}});
+});
+
+it('test-runs a draft version under the client run id and returns that run by id filter',async()=>{
+  const created=await post('CreateCoreWorkflow','createCoreWorkflow',{input:{name:'Test run'}});const workflowId=created.body.data.createCoreWorkflow.id;const draft=db.prepare("SELECT id FROM native_workflow_versions WHERE workflow_id=? AND status='DRAFT'").get(workflowId) as {id:string};
+  await post('UpdateWorkflowVersionTrigger','updateWorkflowVersionTrigger',{input:{workflowVersionId:draft.id,trigger:{type:'MANUAL',settings:{}}}});
+  const runId=crypto.randomUUID();const started=await post('RunWorkflowVersion','runWorkflowVersion',{input:{workflowVersionId:draft.id,workflowRunId:runId,payload:{}}});
+  expect(started.body.data.runWorkflowVersion).toEqual({__typename:'RunWorkflowVersionOutput',workflowRunId:runId});
+  expect(env.JOBS_QUEUE.send).toHaveBeenCalledWith(expect.objectContaining({jobName:'workflow.run',data:expect.objectContaining({runId,workflowId})}));
+  expect(db.prepare('SELECT workflow_version_id,status FROM native_workflow_runs WHERE id=?').get(runId)).toMatchObject({workflow_version_id:draft.id,status:'queued'});
+  expect((await post('RunWorkflowVersion','runWorkflowVersion',{input:{workflowVersionId:draft.id,workflowRunId:runId}})).status).toBe(409);
+  const listed=await post('FindManyWorkflowRuns','workflowRuns',{filter:{id:{eq:runId}}});
+  expect(listed.body.data.workflowRuns.edges.map((edge:any)=>edge.node.id)).toEqual([runId]);
+  expect((await post('FindOneWorkflowRun','workflowRun',{objectRecordId:runId})).body.data.workflowRun).toMatchObject({id:runId,status:'ENQUEUED',workflowVersionId:draft.id});
+  db.prepare("UPDATE workspace_members SET role='member' WHERE workspace_id=?").run(workspace);
+  expect((await post('RunWorkflowVersion','runWorkflowVersion',{input:{workflowVersionId:draft.id}})).status).toBe(403);
+});
+
 it('edits a draft graph and freezes an immutable published snapshot',async()=>{
   const created=await post('CreateCoreWorkflow','createCoreWorkflow',{input:{name:'Review lead'}});expect(created.status).toBe(200);const workflowId=created.body.data.createCoreWorkflow.id;const draft=db.prepare("SELECT id FROM native_workflow_versions WHERE workflow_id=? AND status='DRAFT'").get(workflowId) as {id:string};
   expect((await post('UpdateWorkflowVersionTrigger','updateWorkflowVersionTrigger',{input:{workflowVersionId:draft.id,trigger:{type:'MANUAL',settings:{}}}})).status).toBe(200);

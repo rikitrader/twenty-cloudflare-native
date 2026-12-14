@@ -6,33 +6,55 @@ describe("security configuration", () => {
   const production = readFileSync(resolve("wrangler.jsonc"), "utf8");
   const canary = readFileSync(resolve("wrangler.canary.jsonc"), "utf8");
   const staging = readFileSync(resolve("wrangler.staging.jsonc"), "utf8");
+  const acme = readFileSync(resolve("wrangler.acme.jsonc"), "utf8");
+  const globex = readFileSync(resolve("wrangler.globex.jsonc"), "utf8");
   const probe = readFileSync(resolve("src/g9-access-probe.ts"), "utf8");
   const packageJson = JSON.parse(readFileSync(resolve("package.json"), "utf8"));
 
   it("requires Access JWT validation on the isolated operations plane", () => {
     expect(canary).toContain('"ACCESS_REQUIRED": "true"');
     expect(canary).toContain(
-      '"ACCESS_TEAM_DOMAIN": "https://rikitrader.cloudflareaccess.com"',
+      '"ACCESS_TEAM_DOMAIN": "https://example.cloudflareaccess.com"',
     );
     expect(canary).toContain('"ACCESS_AUD":');
   });
 
-  it("rate limits operations separately from public CRM traffic", () => {
-    for (const config of [production, canary, staging]) {
-      expect(config).toContain('"name": "OPS_RATE_LIMITER"');
-      expect(config).toContain('"limit": 60');
-      expect(config).toContain('"period": 60');
+  it("rate limits operations with the D1 counter, not the permissive ratelimit binding", () => {
+    // OPS_RATE_LIMITER is installed per request from src/rate-limit.ts (rate_counters, 60/key/min).
+    for (const config of [production, canary, staging, acme, globex]) expect(config).not.toContain('"ratelimits"');
+    expect(readFileSync(resolve("src/index-native.ts"), "utf8")).toContain("withD1RateLimiter(env)");
+  });
+
+  it("sends each CRM's operations alerts from its own onboarded domain", () => {
+    expect(production).toContain('"allowed_sender_addresses": ["crm-alerts@initech.example"]');
+    expect(production).toContain('"OPS_ALERT_FROM": "crm-alerts@initech.example"');
+    expect(acme).toContain('"allowed_sender_addresses": ["crm-alerts@acme.example"]');
+    expect(acme).toContain('"OPS_ALERT_FROM": "crm-alerts@acme.example"');
+    expect(globex).toContain('"allowed_sender_addresses": ["crm-alerts@globex.example"]');
+    expect(globex).toContain('"OPS_ALERT_FROM": "crm-alerts@globex.example"');
+    for (const config of [production, acme, globex]) expect(config).not.toContain("example.com");
+  });
+
+  it("serves every production CRM only on its custom domain", () => {
+    for (const config of [production, acme, globex]) {
+      expect(config).toContain('"workers_dev": false');
+      expect(config).toContain('"preview_urls": false');
+      expect(config).not.toMatch(/"(SERVER_URL|WEBHOOK_ALLOWED_HOSTS)": "[^"]*workers\.dev/);
+      expect(config).toContain('"CONTINUITY_REQUIRED_PROVIDERS": "ai,email,webhooks"');
+      // No Access app fronts these hosts; a half-configured issuer would report a false green.
+      expect(config).not.toContain('"ACCESS_TEAM_DOMAIN"');
     }
+    expect(production).toContain('"SERVER_URL": "https://crm.initech.example"');
   });
 
   it("restricts operations alert email sender and destination", () => {
-    for (const config of [production, canary, staging]) {
+    for (const config of [canary, staging]) {
       expect(config).toContain('"name": "OPS_ALERT_EMAIL"');
       expect(config).toContain(
-        '"destination_address": "rikitrader@gmail.com"',
+        '"destination_address": "owner@initech.example"',
       );
       expect(config).toContain(
-        '"allowed_sender_addresses": ["twenty-alerts@sismo911.com"]',
+        '"allowed_sender_addresses": ["crm-alerts@initech.example"]',
       );
     }
   });

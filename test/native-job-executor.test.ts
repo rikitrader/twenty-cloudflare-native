@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { executeNativeJob } from '../src/native-job-executor';
 import { compatibilityId } from '../src/compatibility-id';
 import type { CloudflareTwentyJob, Env } from '../src/types';
@@ -16,7 +16,7 @@ beforeEach(() => {
   db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys = ON');
   for (const name of readdirSync(new URL('../migrations/', import.meta.url)).filter(name => name.endsWith('.sql')).sort()) db.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   const prepare = (sql: string) => ({ bind(...values: unknown[]) { const statement = db.prepare(sql); return { first: async () => statement.get(...values as never[]) ?? null, all: async () => ({ results: statement.all(...values as never[]) }), run: async () => ({ success: true, meta: statement.run(...values as never[]) }) }; } });
-  env = { CRM_DB: { prepare } } as unknown as Env;
+  env = { CRM_DB: { prepare, batch: async (statements: { run: () => Promise<unknown> }[]) => { const out = []; for (const statement of statements) out.push(await statement.run()); return out; } } } as unknown as Env;
   db.prepare('INSERT INTO workspaces VALUES (?,?,?)').run(workspaceId, 'Workflow workspace', now);
 });
 afterEach(() => db.close());
@@ -29,15 +29,32 @@ it('executes supported record steps natively and makes duplicate delivery idempo
     { id: 'note', type: 'create_note', config: { objectType: 'activity', title: 'Created {{steps.company.id}}', body: 'Cloudflare native' } },
   ] };
   db.prepare('INSERT INTO native_workflows VALUES (?,?,?,?,?,?,?,?,?)').run(workflowId, workspaceId, 'Native workflow', null, 'active', JSON.stringify(definition), 'user:owner', now, now);
-  db.prepare('INSERT INTO native_workflow_runs VALUES (?,?,?,?,?,?,?,?,?,?)').run(runId, workflowId, workspaceId, 'queued', JSON.stringify({ companyName: 'D1 Company' }), null, null, 'user:owner', now, now);
+  db.prepare('INSERT INTO native_workflow_runs (id,workflow_id,workspace_id,status,input_json,output_json,error,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)').run(runId, workflowId, workspaceId, 'queued', JSON.stringify({ companyName: 'D1 Company' }), null, null, 'user:owner', now, now);
   expect((await executeNativeJob(job(), env)).status).toBe(204);
   expect(db.prepare('SELECT status FROM native_workflow_runs WHERE id=?').get(runId)).toMatchObject({ status: 'completed' });
   expect(db.prepare('SELECT name FROM companies WHERE workspace_id=?').all(workspaceId)).toEqual([{ name: 'D1 Company' }]);
-  expect(db.prepare('SELECT type,title FROM activities WHERE workspace_id=?').all(workspaceId)).toEqual([{ type: 'note', title: `Created ${runId}-company` }]);
+  expect(db.prepare('SELECT type,title FROM activities WHERE workspace_id=?').all(workspaceId)).toEqual([{ type: 'note', title: `Created ${await compatibilityId(`workflow-record:${workspaceId}:${runId}:company`)}` }]);
   expect(db.prepare('SELECT COUNT(*) AS count FROM native_workflow_run_steps WHERE run_id=? AND status=\'completed\'').get(runId)).toMatchObject({ count: 2 });
   expect((await executeNativeJob(job(), env)).status).toBe(204);
   expect(db.prepare('SELECT COUNT(*) AS count FROM companies WHERE workspace_id=?').get(workspaceId)).toMatchObject({ count: 1 });
   expect(db.prepare('SELECT COUNT(*) AS count FROM activities WHERE workspace_id=?').get(workspaceId)).toMatchObject({ count: 1 });
+  // Each change is in the history once, attributed to the run, and starts no further workflow.
+  expect(db.prepare('SELECT actor_subject AS a, action, object_type AS t FROM crm_audit_events ORDER BY rowid').all()).toEqual([{ a: `workflow:${runId}`, action: 'created', t: 'company' }, { a: `workflow:${runId}`, action: 'created', t: 'activity' }]);
+  expect(db.prepare('SELECT * FROM crm_event_outbox').all()).toEqual([]);
+});
+
+it('executes isolated logic steps with bounded dispatch limits', async () => {
+  const definition = { steps: [{ id: 'logic', type: 'logic_function', config: { dispatchName: 'journey-logic', payload: { value: 42 } } }] };
+  db.prepare('INSERT INTO native_workflows VALUES (?,?,?,?,?,?,?,?,?)').run(workflowId, workspaceId, 'Logic workflow', null, 'active', JSON.stringify(definition), 'user:owner', now, now);
+  db.prepare('INSERT INTO native_workflow_runs (id,workflow_id,workspace_id,status,input_json,output_json,error,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)').run(runId, workflowId, workspaceId, 'queued', '{}', null, null, 'user:owner', now, now);
+  const fetch = vi.fn(async () => Response.json({ accepted: true }));
+  const get = vi.fn(() => ({ fetch }));
+  env.LOGIC_DISPATCH = { get } as unknown as Env['LOGIC_DISPATCH'];
+
+  expect((await executeNativeJob(job(), env)).status).toBe(204);
+  expect(get).toHaveBeenCalledWith('journey-logic', {}, { limits: { cpuMs: 50, subRequests: 10 } });
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(db.prepare('SELECT status FROM native_workflow_runs WHERE id=?').get(runId)).toEqual({ status: 'completed' });
 });
 
 it('executes Workers AI chat jobs idempotently and publishes the response', async () => {

@@ -147,10 +147,48 @@ describe("G3 production session/cache validation", () => {
         lastPassed: true,
       }),
     );
-    expect(await (await g3SessionCacheStatus(env)).json()).toMatchObject({
+    const checkedAt = Date.parse(lastAt);
+    expect(await (await g3SessionCacheStatus(env, checkedAt)).json()).toMatchObject({
       status: "passed",
       ready: true,
       durationMs: 7 * 24 * 60 * 60_000,
+    });
+    expect(await (await g3SessionCacheStatus(env, checkedAt + 30 * 60_000)).json()).toMatchObject({ready: true});
+    for (const now of [checkedAt + 30 * 60_000 + 1, checkedAt - 1]) {
+      expect(await (await g3SessionCacheStatus(env, now)).json()).toMatchObject({
+        status: "collecting", ready: false, latestSampleFresh: false,
+      });
+    }
+  });
+
+  it("starts a new clean window after an observation gap and can complete a new seven-day run", async () => {
+    const env = testEnv();
+    const start = Date.parse("2026-11-01T00:00:00Z");
+    await runG3SessionCacheSample(env, start);
+    await runG3SessionCacheSample(env, start + 15 * 60_000);
+    const restartedAt = start + 60 * 60_000;
+    const restarted = await runG3SessionCacheSample(env, restartedAt);
+    expect(restarted).toMatchObject({
+      samples: 3, consecutivePassedSamples: 1, maxGapMs: 0,
+      cleanWindowStartedAt: new Date(restartedAt).toISOString(), failures: 0,
+    });
+    expect(await (await g3SessionCacheStatus(env, restartedAt)).json()).toMatchObject({ready: false, durationMs: 0});
+    for (let index = 1; index < 673; index++) {
+      await runG3SessionCacheSample(env, restartedAt + index * 15 * 60_000);
+    }
+    expect(await (await g3SessionCacheStatus(env, restartedAt + 7 * 24 * 60 * 60_000)).json()).toMatchObject({
+      ready: true, consecutivePassedSamples: 673, durationMs: 604_800_000, maxGapMs: 15 * 60_000,
+    });
+  });
+
+  it("restarts summaries carrying an oversized historical gap from older code", async () => {
+    const env = testEnv();
+    const start = Date.parse("2026-11-01T00:00:00Z");
+    const summary = await runG3SessionCacheSample(env, start);
+    await env.STATUS_KV.put(SUMMARY_KEY, JSON.stringify({...summary, maxGapMs: 60 * 60_000}));
+    const nextAt = start + 15 * 60_000;
+    expect(await runG3SessionCacheSample(env, nextAt)).toMatchObject({
+      consecutivePassedSamples: 1, maxGapMs: 0, cleanWindowStartedAt: new Date(nextAt).toISOString(),
     });
   });
 });

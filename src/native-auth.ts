@@ -1,4 +1,5 @@
 import type { Env } from "./types";
+import { hubLinkAllows } from "./hub-sso";
 
 // Workers WebCrypto currently rejects PBKDF2 iteration counts above 100,000.
 // Keep this at the supported ceiling so signup and credential verification
@@ -12,8 +13,12 @@ export function nativeSessionExpiresAt(now = new Date()): string {
   return new Date(now.getTime() + NATIVE_SESSION_TTL_SECONDS * 1000).toISOString();
 }
 
-export function nativeSessionCookie(sessionId: string): string {
-  return `twenty_session=${sessionId}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${NATIVE_SESSION_TTL_SECONDS}`;
+export function nativeSessionCookie(sessionId: string, domain?: string): string {
+  const safeDomain = domain && /^\.[a-z0-9.-]+$/i.test(domain) ? `; Domain=${domain}` : "";
+  // A distinct parent-domain cookie prevents a browser's legacy host-only
+  // twenty_session cookie from shadowing the cross-subdomain CRM session.
+  const name = safeDomain ? "globex_session" : "twenty_session";
+  return `${name}=${sessionId}; Path=/; HttpOnly; Secure; SameSite=Lax${safeDomain}; Max-Age=${NATIVE_SESSION_TTL_SECONDS}`;
 }
 
 function bytesToB64(bytes: Uint8Array): string {
@@ -46,20 +51,26 @@ export async function verifyPassword(password: string, hash: string, salt: strin
   return difference === 0;
 }
 
-export async function nativeSessionIdentity(request: Request, env: Env): Promise<{ subject: string; email: string } | null> {
+export async function nativeSessionIdentity(request: Request, env: Env): Promise<{ subject: string; email: string; workspaceId: string } | null> {
   if (!env.CRM_DB) return null;
   const token = nativeSessionToken(request);
   if (!token || !/^[a-zA-Z0-9_-]{16,128}$/.test(token)) return null;
   const now = new Date().toISOString();
-  const row = await env.CRM_DB.prepare("SELECT s.identity_subject as subject, u.email as email FROM native_sessions s JOIN native_users u ON u.id = REPLACE(s.identity_subject, 'user:', '') WHERE s.id = ? AND s.revoked_at IS NULL AND s.expires_at > ?").bind(token, now).first<{ subject: string; email: string }>();
+  const row = await env.CRM_DB.prepare("SELECT s.identity_subject as subject, s.workspace_id as workspaceId, u.email as email FROM native_sessions s JOIN native_users u ON u.id = REPLACE(s.identity_subject, 'user:', '') WHERE s.id = ? AND s.revoked_at IS NULL AND s.expires_at > ?").bind(token, now).first<{ subject: string; email: string; workspaceId: string }>();
   if (!row) return null;
+  if (!(await hubLinkAllows(env, token))) return null;
   await env.CRM_DB.prepare("UPDATE native_sessions SET last_seen_at = ? WHERE id = ?").bind(now, token).run();
   return row;
 }
 
 export function nativeSessionToken(request: Request): string | null {
-  const cookie = request.headers.get("cookie")?.match(/(?:^|;\s*)twenty_session=([^;]+)/)?.[1];
+  const cookies = request.headers.get("cookie") ?? "";
+  const cookie = cookies.match(/(?:^|;\s*)globex_session=([^;]+)/)?.[1]
+    ?? cookies.match(/(?:^|;\s*)twenty_session=([^;]+)/)?.[1];
   const bearer = request.headers.get("authorization")?.match(/^Bearer\s+([^\s]+)$/i)?.[1];
+  // The login-token exchange atomically replaces the HttpOnly cookie. Apollo
+  // can keep an older Authorization header in memory until the next reload,
+  // so the server-owned cookie is authoritative when both are present.
   const token = cookie || bearer;
   return token && /^[a-zA-Z0-9_-]{16,128}$/.test(token) ? token : null;
 }

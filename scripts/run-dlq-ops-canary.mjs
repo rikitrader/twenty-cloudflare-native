@@ -3,11 +3,11 @@ import { spawn } from "node:child_process";
 
 const staging = process.argv.includes("--staging");
 const BASE_URL = staging
-  ? "https://twenty-crm-enterprise-staging.rikitrader.workers.dev"
-  : "https://twenty-crm-redis-free-canary.rikitrader.workers.dev";
+  ? "https://twenty-crm-enterprise-staging.example.workers.dev"
+  : "https://twenty-crm-redis-free-canary.example.workers.dev";
 const PROBE_URL = staging
-  ? "https://twenty-enterprise-staging-probe.rikitrader.workers.dev"
-  : "https://twenty-g9-access-probe.rikitrader.workers.dev";
+  ? "https://twenty-enterprise-staging-probe.example.workers.dev"
+  : "https://twenty-g9-access-probe.example.workers.dev";
 const TARGET_CONFIG = staging
   ? "wrangler.staging.jsonc"
   : "wrangler.canary.jsonc";

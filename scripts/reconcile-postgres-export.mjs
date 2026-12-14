@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {createReadStream,createWriteStream,existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {basename,join,resolve} from 'node:path';
 import {createInterface} from 'node:readline';
+import { isMain } from './is-main.mjs';
 
 export const ORDER=['contact','company','pipeline','opportunity','activity','task','note','file','customObject','customField','taskTarget','noteTarget','attachment','fileLink','relationship','customRecord','view'];
 const BUILT_INS={person:'contact',people:'contact',contact:'contact',company:'company',pipeline:'pipeline',opportunity:'opportunity',activity:'activity',task:'task',taskTarget:'taskTarget',note:'note',noteTarget:'noteTarget',attachment:'attachment',file:'file',fileLink:'fileLink',recordRelationship:'relationship',relationship:'relationship',objectMetadata:'customObject',fieldMetadata:'customField',view:'view'};
@@ -36,4 +37,4 @@ export async function reconcilePostgresExport({extract,output,workspaceId,mappin
 }
 
 const args=new Map();for(let index=2;index<process.argv.length;index++){const item=process.argv[index];if(item.startsWith('--')){const next=process.argv[index+1];args.set(item.slice(2),!next||next.startsWith('--')?true:process.argv[++index]);}}
-if(import.meta.url===new URL(`file://${process.argv[1]}`).href)reconcilePostgresExport({extract:String(args.get('extract')??''),output:String(args.get('output')??'twenty-reconciled'),workspaceId:String(args.get('workspace-id')??''),mappingPath:args.get('mapping')?String(args.get('mapping')):undefined,dryRun:args.has('dry-run')}).then(report=>console.log(JSON.stringify(report,null,2))).catch(error=>{console.error(`Reconciliation failed: ${error.message}`);process.exitCode=1;});
+if(isMain(import.meta.url))reconcilePostgresExport({extract:String(args.get('extract')??''),output:String(args.get('output')??'twenty-reconciled'),workspaceId:String(args.get('workspace-id')??''),mappingPath:args.get('mapping')?String(args.get('mapping')):undefined,dryRun:args.has('dry-run')}).then(report=>console.log(JSON.stringify(report,null,2))).catch(error=>{console.error(`Reconciliation failed: ${error.message}`);process.exitCode=1;});

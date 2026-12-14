@@ -1,6 +1,7 @@
+import { commandMenuItems } from './frontend-gap-ops';
 import type { Env } from './types';
 import { compatibilityId } from './compatibility-id';
-import { buildCrmView, crmCommands, crmMetadata, crmNavigation, crmViews, parseMetadataJson as parse, type MetadataRow as Row } from './crm-metadata';
+import { buildCrmView, crmMetadata, crmNavigation, crmViews, parseMetadataJson as parse, type MetadataRow as Row } from './crm-metadata';
 
 type Actor = { subject: string; role: string };
 const connection = (nodes: Row[]) => ({ edges: nodes.map(node => ({ node })), pageInfo: { hasNextPage: false, hasPreviousPage: false, startCursor: null, endCursor: null } });
@@ -35,7 +36,7 @@ async function persistView(env: Env, workspaceId: string, actor: Actor, view: Ro
 export async function workspaceBootstrap(op: string, env: Env, workspaceId: string, vars: Row = {}, actor?: Actor): Promise<Response | null> {
   if (!operations.has(op)) return null;
   const db = env.CRM_DB!;
-  if (op === 'FindManyCommandMenuItems') return result('commandMenuItems', await crmCommands(workspaceId));
+  if (op === 'FindManyCommandMenuItems') return result('commandMenuItems', await commandMenuItems(env, workspaceId));
   if (op === 'FindManyLogicFunctions') {
     const rows = await db.prepare("SELECT * FROM native_automation_resources WHERE workspace_id = ? AND kind = 'logic_function' AND status != 'deleted' ORDER BY updated_at DESC LIMIT 200").bind(workspaceId).all<Row>();
     return result('findManyLogicFunctions', rows.results.map(row => ({ __typename: 'LogicFunction', ...parse(row.config_json, {}), id: row.id, name: row.name, description: row.description, createdAt: row.created_at, updatedAt: row.updated_at })));
@@ -100,7 +101,11 @@ async function writeObject(op: string, env: Env, workspaceId: string, vars: Row,
     const now = new Date().toISOString();
     const override = pick(objectInput, ['description', 'icon', 'color', 'isActive', 'isSearchable', 'openRecordIn', 'isLabelSyncedWithName', 'translations']);
     const statements = [env.CRM_DB!.prepare('INSERT INTO custom_objects (id,workspace_id,object_key,label,plural_label,created_at,updated_at) VALUES (?,?,?,?,?,?,?)')
-      .bind(id, workspaceId, nameSingular, labelSingular, labelPlural, now, now)];
+      .bind(id, workspaceId, nameSingular, labelSingular, labelPlural, now, now),
+      // Like upstream Twenty, every custom object starts with a Name text field: it is the label
+      // identifier the UI shows and writes when a record is created inline.
+      env.CRM_DB!.prepare("INSERT OR IGNORE INTO custom_fields (id,workspace_id,object_type,field_key,label,field_type,is_nullable,created_at) VALUES (?,?,?,'name','Name','text',1,?)")
+        .bind(crypto.randomUUID(), workspaceId, nameSingular, now)];
     if (Object.keys(override).length) statements.push(env.CRM_DB!.prepare('INSERT INTO workspace_settings (workspace_id,setting_key,value_json,updated_at,updated_by) VALUES (?,?,?,?,?)')
       .bind(workspaceId, `crm.object-metadata:${id}`, JSON.stringify(override), now, actor.subject));
     await env.CRM_DB!.batch(statements);
@@ -114,7 +119,7 @@ async function writeObject(op: string, env: Env, workspaceId: string, vars: Row,
   if (op === 'DeleteOneObjectMetadataItem') {
     if (!object.isCustom) return fail('Standard objects cannot be deleted');
     const deleted = await env.CRM_DB!.prepare('DELETE FROM custom_objects WHERE workspace_id = ? AND id = ?').bind(workspaceId, id).run();
-    if (Number(deleted.meta?.changes ?? 0) !== 1) return fail('Object metadata not found', 404);
+    if (Number(deleted.meta?.changes ?? 0) < 1) return fail('Object metadata not found', 404); // D1 also counts cascades
     await env.CRM_DB!.prepare('DELETE FROM workspace_settings WHERE workspace_id = ? AND setting_key = ?').bind(workspaceId, `crm.object-metadata:${id}`).run();
     return result('deleteOneObject', object);
   }
@@ -179,6 +184,18 @@ async function writeView(op: string, env: Env, workspaceId: string, vars: Row, a
       if (input[key] && !fieldIds.has(input[key])) return fail('Field does not belong to this view');
     }
     Object.assign(view, pick(input, viewSettingsKeys));
+    // Like upstream, a Kanban view gets one group per option of its group-by field (plus the
+    // empty value); the client doesn't create them, and without them the board has no columns.
+    if (view.type === 'KANBAN' && view.mainGroupByFieldMetadataId && (op === 'CreateView' || 'mainGroupByFieldMetadataId' in input || 'type' in input)) {
+      const field = object.fieldsList.find((candidate: Row) => candidate.id === view!.mainGroupByFieldMetadataId);
+      const values: string[] = [...(Array.isArray(field?.options) ? field.options.map((option: Row) => String(option.value)) : []), ''];
+      const current = (view.viewGroups ?? []).map((group: Row) => group.fieldValue);
+      if (current.length !== values.length || values.some(value => !current.includes(value))) {
+        const now = new Date().toISOString();
+        view.viewGroups = await Promise.all(values.map(async (fieldValue, position) => ({ __typename: 'ViewGroup', id: await compatibilityId(`view-group:${view!.id}:${field.id}:${fieldValue}`),
+          viewId: view!.id, workspaceId, fieldValue, isVisible: true, position, isActive: true, createdAt: now, updatedAt: now, deletedAt: null })));
+      }
+    }
     await persistView(env, workspaceId, actor, view, object);
     return result(lowerFirst(op), view);
   }
@@ -290,7 +307,7 @@ async function writeField(op: string, env: Env, workspaceId: string, vars: Row, 
   const field = input.field ?? input;
   const object = objects.find(object => object.id === field.objectMetadataId);
   if (!object || object.isSystem) return fail('Editable object not found in workspace', 404);
-  const type = ({ TEXT: 'text', NUMBER: 'number', BOOLEAN: 'boolean', DATE: 'date', DATE_TIME: 'date_time', SELECT: 'select', MULTI_SELECT: 'multi_select', CURRENCY: 'currency', ADDRESS: 'address', RICH_TEXT_V2: 'rich_text', ACTOR: 'actor', ARRAY: 'array', RELATION: 'relation', UUID: 'uuid' } as Row)[field.type];
+  const type = ({ TEXT: 'text', NUMBER: 'number', BOOLEAN: 'boolean', DATE: 'date', DATE_TIME: 'date_time', SELECT: 'select', MULTI_SELECT: 'multi_select', CURRENCY: 'currency', ADDRESS: 'address', RICH_TEXT: 'rich_text', RICH_TEXT_V2: 'rich_text', ARRAY: 'array', RELATION: 'relation', UUID: 'uuid', PHONES: 'phones' } as Row)[field.type]; // ACTOR is system-written: a user-created actor field could never be saved.
   if (!type) return fail('Unsupported custom field type');
   if (field.isUnique || field.isNullable === false) return fail('Custom uniqueness and required constraints are not supported yet');
   if (typeof field.name !== 'string' || !/^[a-z][a-zA-Z0-9_]{0,63}$/.test(field.name) || object.fieldsList.some((existing: Row) => existing.name === field.name)) return fail('Invalid or duplicate field name');

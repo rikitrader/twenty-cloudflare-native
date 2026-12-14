@@ -8,7 +8,7 @@ it is not a substitute for Logpush.
 ## Required least-privilege access
 
 Use a short-lived API token scoped to account
-`0dd0d155f8dafdca9d2bade1141986a2` and zone
+`00000000000000000000000000000000` and zone
 `a331800c10c2d88ef61b99ab9763f15b` with only:
 
 - Zone WAF/Rulesets read and edit for `mipolitico.com`.
@@ -20,7 +20,7 @@ shell history, browser bundles, evidence, or logs.
 ## Inspect
 
 ```bash
-export CLOUDFLARE_ACCOUNT_ID=0dd0d155f8dafdca9d2bade1141986a2
+export CLOUDFLARE_ACCOUNT_ID=00000000000000000000000000000000
 export CLOUDFLARE_ZONE_ID=a331800c10c2d88ef61b99ab9763f15b
 export CLOUDFLARE_API_TOKEN='set-outside-the-repository'
 npm run edge-security:inspect

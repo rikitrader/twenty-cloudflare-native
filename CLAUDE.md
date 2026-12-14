@@ -3,7 +3,7 @@
 Twenty CRM deployed as a Cloudflare-native Worker with D1, R2, KV, Queues,
 Durable Objects, Workflows, and Cron Triggers.
 
-- Live: https://twenty-crm.rikitrader.workers.dev · demo login `tim@apple.dev` / `tim@apple.dev`
+- Live: https://twenty-crm.example.workers.dev · demo login `tim@apple.dev` / `tim@apple.dev`
 - Architecture + activation runbook: `docs/MIGRATION.md`
 - Criteria/verification: `ISA.md`
 - Production requires no PostgreSQL, Redis, Docker, or external database.

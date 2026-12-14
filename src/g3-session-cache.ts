@@ -192,19 +192,24 @@ export async function runG3SessionCacheSample(
   const existing = await env.STATUS_KV.get<G3Summary>(SUMMARY_KEY, "json");
   const checkedAt = new Date(now).toISOString();
   const gapMs = existing
-    ? Math.max(0, now - Date.parse(existing.lastAt))
+    ? now - Date.parse(existing.lastAt)
     : 0;
+  // A missing observation breaks continuity even when both endpoint probes
+  // pass. Also retire summaries poisoned by a gap recorded by older code.
+  const continuesCleanWindow = passed && existing?.lastPassed === true &&
+    Number.isFinite(gapMs) && gapMs >= 0 && gapMs <= MAX_GAP_MS &&
+    existing.maxGapMs <= MAX_GAP_MS;
   const summary: G3Summary = {
     firstAt: existing?.firstAt ?? checkedAt,
     lastAt: checkedAt,
     samples: (existing?.samples ?? 0) + 1,
     consecutivePassedSamples: passed
-      ? (existing?.lastPassed
+      ? (continuesCleanWindow
           ? existing.consecutivePassedSamples ?? 0
           : 0) + 1
       : 0,
     cleanWindowStartedAt:
-      passed && existing?.lastPassed
+      continuesCleanWindow
         ? existing.cleanWindowStartedAt ?? existing.lastAt
         : checkedAt,
     failures: (existing?.failures ?? 0) + (passed ? 0 : 1),
@@ -217,11 +222,11 @@ export async function runG3SessionCacheSample(
     revocationFailures:
       (existing?.revocationFailures ?? 0) + (revocationPassed ? 0 : 1),
     maxStateGatewayMs:
-      passed && existing?.lastPassed
+      continuesCleanWindow
         ? Math.max(existing.maxStateGatewayMs, stateGatewayMs)
         : stateGatewayMs,
     maxGapMs:
-      passed && existing?.lastPassed
+      continuesCleanWindow
         ? Math.max(existing.maxGapMs, gapMs)
         : 0,
     lastRunId: runId,
@@ -231,7 +236,7 @@ export async function runG3SessionCacheSample(
   return summary;
 }
 
-export async function g3SessionCacheStatus(env: Env): Promise<Response> {
+export async function g3SessionCacheStatus(env: Env, now = Date.now()): Promise<Response> {
   const summary = await env.STATUS_KV.get<G3Summary>(SUMMARY_KEY, "json");
   if (!summary)
     return Response.json({
@@ -247,7 +252,11 @@ export async function g3SessionCacheStatus(env: Env): Promise<Response> {
     0,
     Date.parse(summary.lastAt) - Date.parse(summary.cleanWindowStartedAt),
   );
+  const latestSampleAgeMs = now - Date.parse(summary.lastAt);
+  const latestSampleFresh = Number.isFinite(latestSampleAgeMs) &&
+    latestSampleAgeMs >= 0 && latestSampleAgeMs <= MAX_GAP_MS;
   const ready =
+    latestSampleFresh &&
     summary.consecutivePassedSamples >= REQUIRED_SAMPLES &&
     summary.lastPassed &&
     summary.maxStateGatewayMs <= MAX_SAMPLE_MS &&
@@ -258,6 +267,8 @@ export async function g3SessionCacheStatus(env: Env): Promise<Response> {
       gate: "G3",
       status: ready ? "passed" : "collecting",
       ready,
+      latestSampleAgeMs,
+      latestSampleFresh,
       durationMs,
       requiredDurationMs: REQUIRED_DURATION_MS,
       requiredSamples: REQUIRED_SAMPLES,

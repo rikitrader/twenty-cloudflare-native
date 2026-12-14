@@ -4,7 +4,7 @@ import { crmMetadata, crmViews, parseMetadataJson, type MetadataRow as Row } fro
 
 type Actor = { subject: string; role: string };
 const readOperations = new Set(['FindAllRecordPageLayouts', 'FindAllRecordFormPageLayouts', 'FindOnePageLayout', 'FindOnePageLayoutType']);
-const writeOperations = new Set(['UpdatePageLayoutWithTabsAndWidgets', 'ResetPageLayoutToDefault']);
+const writeOperations = new Set(['UpdatePageLayoutWithTabsAndWidgets', 'ResetPageLayoutToDefault', 'ResetPageLayoutTabToDefault']);
 const uuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 const response = (key: string, value: unknown) => Response.json({ data: { [key]: value } });
 const failure = (message: string, status = 400) => Response.json({ errors: [{ message }] }, { status });
@@ -12,33 +12,74 @@ const failure = (message: string, status = 400) => Response.json({ errors: [{ me
 /** Real upstream PageLayout/FieldsConfiguration/FormFieldConfiguration shapes.
  * Fields widgets edit records through Twenty's normal record mutation hooks.
  * Form layouts are inert unless the separately managed creation-form flag is on. */
+// Upstream configuration typenames for the record-page widgets this adapter serves.
+const typedConfigurations: Record<string, string> = { TASKS: 'TasksConfiguration', NOTES: 'NotesConfiguration', FILES: 'FilesConfiguration',
+  FIELD_RICH_TEXT: 'FieldRichTextConfiguration', WORKFLOW: 'WorkflowConfiguration', WORKFLOW_VERSION: 'WorkflowVersionConfiguration', WORKFLOW_RUN: 'WorkflowRunConfiguration' };
+const FIELD_DISPLAY_MODES = new Set(['CARD', 'EDITOR', 'FIELD', 'TABLE', 'VIEW']);
+// Relations to these objects are shown by their own tabs (Files, Tasks, Notes), not as cards.
+const tabbedTargets = new Set(['attachment', 'taskTarget', 'noteTarget']);
+
+/** Real upstream PageLayout/FieldsConfiguration/FormFieldConfiguration shapes.
+ * Fields widgets edit records through Twenty's normal record mutation hooks. The FIELDS widget
+ * hides relation fields when it has no view, so relations get their own FIELD (card) widgets.
+ * Form layouts are inert unless the separately managed creation-form flag is on. */
 export async function defaultCrmLayouts(env: Env, workspaceId: string, metadata?: Row[]): Promise<Row[]> {
-  const objects = (metadata ?? await crmMetadata(env, workspaceId)).filter(object => !object.isSystem);
+  const all = metadata ?? await crmMetadata(env, workspaceId);
+  const flowObjects: Record<string, string> = { workflow: 'WORKFLOW', workflowVersion: 'WORKFLOW_VERSION', workflowRun: 'WORKFLOW_RUN' };
+  const objects = all.filter(object => !object.isSystem || object.nameSingular in flowObjects);
   const layouts: Row[] = [];
   for (const object of objects) {
     for (const type of ['RECORD_PAGE', 'RECORD_FORM']) {
+      if (type === 'RECORD_FORM' && object.nameSingular in flowObjects) continue;
       const id = await compatibilityId(`layout:${workspaceId}:${object.nameSingular}:${type}`);
-      const tabId = await compatibilityId(`layout-tab:${id}:details`);
       const timestamp = object.createdAt;
-      const widgets: Row[] = [];
-      const fields: (Row | null)[] = type === 'RECORD_PAGE' ? [null] : object.fieldsList.filter((field: Row) => field.isActive && field.writability === 'OPEN' && field.isUIEditable && field.relation?.type !== 'ONE_TO_MANY');
-      for (const [index, field] of fields.entries()) {
-        const widgetId = await compatibilityId(`layout-widget:${id}:${field?.id ?? 'fields'}`);
-        widgets.push({ __typename: 'PageLayoutWidget', id: widgetId, universalIdentifier: widgetId, applicationId: null,
-          isSystemSideEffect: false, title: field?.label ?? 'Fields', type: field ? 'FORM_FIELD' : 'FIELDS', objectMetadataId: object.id,
+      const widget = async (tabId: string, key: string, title: string, widgetType: string, configuration: Row, index: number): Promise<Row> => {
+        const widgetId = await compatibilityId(`layout-widget:${id}:${key}`);
+        return { __typename: 'PageLayoutWidget', id: widgetId, universalIdentifier: widgetId, applicationId: null,
+          isSystemSideEffect: false, title, type: widgetType, objectMetadataId: object.id,
           createdAt: timestamp, updatedAt: timestamp, deletedAt: null, isActive: true, conditionalDisplay: null, conditionalAvailabilityExpression: null,
           gridPosition: null, position: { __typename: 'PageLayoutWidgetVerticalListPosition', layoutMode: 'VERTICAL_LIST', index, heightBehavior: 'FIT_CONTENT' },
-          configuration: field ? { __typename: 'FormFieldConfiguration', configurationType: 'FORM_FIELD', fieldMetadataId: field.id }
-            : { __typename: 'FieldsConfiguration', configurationType: 'FIELDS', viewId: null, newFieldDefaultVisibility: true, shouldAllowUserToSeeHiddenFields: true },
-          pageLayoutTabId: tabId });
+          configuration, pageLayoutTabId: tabId };
+      };
+      const tab = async (key: string, title: string, icon: string, position: number, build: (tabId: string) => Promise<Row[]>, layoutMode = 'VERTICAL_LIST'): Promise<Row> => {
+        // The first tab keeps its historical "details" id so stored overrides stay attached.
+        const tabId = await compatibilityId(`layout-tab:${id}:${key}`);
+        return { __typename: 'PageLayoutTab', id: tabId, universalIdentifier: tabId, applicationId: null, isSystemSideEffect: false,
+          title, icon, position, layoutMode, widgets: await build(tabId), pageLayoutId: id,
+          isActive: true, createdAt: timestamp, updatedAt: timestamp, deletedAt: null };
+      };
+      const typed = (tabId: string, widgetType: string, title: string) => widget(tabId, widgetType.toLowerCase(), title, widgetType, { __typename: typedConfigurations[widgetType], configurationType: widgetType }, 0);
+      let tabs: Row[];
+      if (type === 'RECORD_FORM') {
+        const fields = object.fieldsList.filter((field: Row) => field.isActive && field.writability === 'OPEN' && field.isUIEditable && field.relation?.type !== 'ONE_TO_MANY');
+        tabs = [await tab('details', 'Details', 'IconListDetails', 0, async tabId => Promise.all(fields.map((field: Row, index: number) =>
+          widget(tabId, field.id, field.label, 'FORM_FIELD', { __typename: 'FormFieldConfiguration', configurationType: 'FORM_FIELD', fieldMetadataId: field.id }, index))))];
+      } else if (object.nameSingular in flowObjects) {
+        const widgetType = flowObjects[object.nameSingular];
+        // The flow canvas only gets height on a CANVAS tab; in a vertical list it collapses to nothing.
+        tabs = [await tab('details', 'Flow', 'IconSettingsAutomation', 0, async tabId => [{ ...await typed(tabId, widgetType, 'Flow'),
+          position: { __typename: 'PageLayoutWidgetCanvasPosition', layoutMode: 'CANVAS' } }], 'CANVAS')];
+      } else {
+        const activity = object.nameSingular === 'task' || object.nameSingular === 'note';
+        const relations = object.fieldsList.filter((field: Row) => field.isActive && ['RELATION', 'MORPH_RELATION'].includes(field.type) &&
+          field.relation?.targetObjectMetadata?.nameSingular !== 'attachment' && (activity || !tabbedTargets.has(field.relation?.targetObjectMetadata?.nameSingular)));
+        tabs = [await tab('details', 'Home', 'IconHome', 0, async tabId => {
+          const widgets: Row[] = [await widget(tabId, 'fields', 'Fields', 'FIELDS', { __typename: 'FieldsConfiguration', configurationType: 'FIELDS', viewId: null, newFieldDefaultVisibility: true, shouldAllowUserToSeeHiddenFields: true }, 0)];
+          if (activity) widgets.push(await widget(tabId, 'body', 'Body', 'FIELD_RICH_TEXT', { __typename: 'FieldRichTextConfiguration', configurationType: 'FIELD_RICH_TEXT' }, widgets.length));
+          for (const field of relations) widgets.push(await widget(tabId, `relation:${field.id}`, field.label, 'FIELD',
+            { __typename: 'FieldConfiguration', configurationType: 'FIELD', fieldDisplayMode: 'CARD', fieldMetadataId: field.id, viewId: null, nestedRelationFieldMetadataId: null, isUIEditable: true }, widgets.length));
+          return widgets;
+        })];
+        if (!activity) tabs.push(
+          await tab('tasks', 'Tasks', 'IconCheckbox', 1, async tabId => [await typed(tabId, 'TASKS', 'Tasks')]),
+          await tab('notes', 'Notes', 'IconNotes', 2, async tabId => [await typed(tabId, 'NOTES', 'Notes')]));
+        // Tasks and notes take attachments too (crm_attachments target_type task / note).
+        tabs.push(await tab('files', 'Files', 'IconPaperclip', tabs.length, async tabId => [await typed(tabId, 'FILES', 'Files')]));
       }
       layouts.push({ __typename: 'PageLayout', id, universalIdentifier: id, applicationId: null,
         name: `${object.labelSingular} ${type === 'RECORD_FORM' ? 'creation form' : 'record page'}`, objectMetadataId: object.id, type,
-        isSystemSideEffect: false, isFirstTabPinned: false, defaultTabToFocusOnMobileAndSidePanelId: tabId,
-        createdAt: timestamp, updatedAt: timestamp, deletedAt: null,
-        tabs: [{ __typename: 'PageLayoutTab', id: tabId, universalIdentifier: tabId, applicationId: null, isSystemSideEffect: false,
-          title: 'Details', icon: 'IconListDetails', position: 0, layoutMode: 'VERTICAL_LIST', widgets, pageLayoutId: id,
-          isActive: true, createdAt: timestamp, updatedAt: timestamp, deletedAt: null }] });
+        isSystemSideEffect: false, isFirstTabPinned: false, defaultTabToFocusOnMobileAndSidePanelId: tabs[0].id,
+        createdAt: timestamp, updatedAt: timestamp, deletedAt: null, tabs });
     }
   }
   return layouts;
@@ -131,7 +172,13 @@ function normalizeUpdate(input: Row, current: Row, object: Row, views: Row[], ti
       } else if (current.type === 'RECORD_FORM' && widget.type === 'FORM_FIELD' && config.configurationType === 'FORM_FIELD') {
         if (!object.fieldsList.some((field: Row) => field.id === config.fieldMetadataId && field.writability === 'OPEN' && field.isUIEditable)) throw new Error('Editable field not found in this object');
         configuration = { __typename: 'FormFieldConfiguration', configurationType: 'FORM_FIELD', fieldMetadataId: config.fieldMetadataId };
-      } else throw new Error('Only native FIELDS and FORM_FIELD widgets are currently supported');
+      } else if (current.type === 'RECORD_PAGE' && widget.type === 'FIELD' && config.configurationType === 'FIELD') {
+        if (!object.fieldsList.some((field: Row) => field.id === config.fieldMetadataId)) throw new Error('Field not found in this object');
+        configuration = { __typename: 'FieldConfiguration', configurationType: 'FIELD', fieldDisplayMode: FIELD_DISPLAY_MODES.has(config.fieldDisplayMode) ? config.fieldDisplayMode : 'CARD',
+          fieldMetadataId: config.fieldMetadataId, viewId: null, nestedRelationFieldMetadataId: null, isUIEditable: config.isUIEditable !== false };
+      } else if (current.type === 'RECORD_PAGE' && typedConfigurations[widget.type] && config.configurationType === widget.type) {
+        configuration = { __typename: typedConfigurations[widget.type], configurationType: widget.type };
+      } else throw new Error('Unsupported widget for this layout adapter');
       const old = oldTab?.widgets.find((item: Row) => item.id === widgetId);
       const position = normalizePosition(widget.position, mode, index);
       return { __typename: 'PageLayoutWidget', id: widgetId, universalIdentifier: widgetId, applicationId: null, isSystemSideEffect: false,
@@ -154,22 +201,33 @@ export async function handleCrmLayouts(op: string, env: Env, workspaceId: string
   const objects = await crmMetadata(env, workspaceId);
   const layouts = await crmLayouts(env, workspaceId, objects);
   if (op === 'FindAllRecordPageLayouts' || op === 'FindAllRecordFormPageLayouts') return response('getPageLayouts', layouts.filter(layout => layout.type === (op === 'FindAllRecordPageLayouts' ? 'RECORD_PAGE' : 'RECORD_FORM')));
-  const current = layouts.find(layout => layout.id === vars.id);
+  const requestedId = vars.id;
+  const current = op === 'ResetPageLayoutTabToDefault'
+    ? layouts.find(layout => layout.tabs.some((tab: Row) => tab.id === requestedId))
+    : layouts.find(layout => layout.id === requestedId);
   if (!current) return failure('Page layout not found', 404);
   if (readOperations.has(op)) return response('getPageLayout', current);
   if (!actor || !['owner', 'admin'].includes(actor.role)) return failure('Workspace administrator required', 403);
   let updated: Row;
-  if (op === 'ResetPageLayoutToDefault') {
+  if (op === 'ResetPageLayoutToDefault' || op === 'ResetPageLayoutTabToDefault') {
     const defaults = await defaultCrmLayouts(env, workspaceId, objects);
-    updated = defaults.find(layout => layout.objectMetadataId === current.objectMetadataId && layout.type === current.type)!;
-    updated.id = current.id;
-    updated.universalIdentifier = current.id;
-    updated.tabs.forEach((tab: Row) => { tab.pageLayoutId = current.id; });
+    const baseline = defaults.find(layout => layout.objectMetadataId === current.objectMetadataId && layout.type === current.type)!;
+    if (op === 'ResetPageLayoutTabToDefault') {
+      const replacement = baseline.tabs.find((tab: Row) => tab.id === requestedId);
+      if (!replacement) return failure('Only a default page-layout tab can be reset', 400);
+      updated = { ...current, updatedAt: new Date().toISOString(), tabs: current.tabs.map((tab: Row) => tab.id === requestedId ? { ...replacement, pageLayoutId: current.id } : tab) };
+    } else {
+      updated = baseline;
+      updated.id = current.id;
+      updated.universalIdentifier = current.id;
+      updated.tabs.forEach((tab: Row) => { tab.pageLayoutId = current.id; });
+    }
   } else {
     try { updated = normalizeUpdate(vars.input ?? {}, current, objects.find(object => object.id === current.objectMetadataId)!, await crmViews(env, workspaceId, objects)); }
     catch (error) { return failure(error instanceof Error ? error.message : 'Invalid page layout'); }
   }
   await env.CRM_DB!.prepare('INSERT INTO workspace_settings (workspace_id,setting_key,value_json,updated_at,updated_by) VALUES (?,?,?,?,?) ON CONFLICT(workspace_id,setting_key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at,updated_by=excluded.updated_by')
     .bind(workspaceId, `crm.layout:${current.id}`, JSON.stringify(updated), new Date().toISOString(), actor.subject).run();
+  if (op === 'ResetPageLayoutTabToDefault') return response('resetPageLayoutTabToDefault', updated.tabs.find((tab: Row) => tab.id === requestedId));
   return response(op === 'ResetPageLayoutToDefault' ? 'resetPageLayoutToDefault' : 'updatePageLayoutWithTabsAndWidgets', updated);
 }

@@ -1,0 +1,45 @@
+name: E2E click-through
+
+# Drives the real Twenty frontend against `wrangler dev --local` (fresh local D1/KV/R2/DO state) with
+# Playwright. Local only: no Cloudflare credentials, no --remote, no deploy.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-clickthrough-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  clickthrough:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run patch:twenty
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e:clickthrough
+      - name: Upload report, screenshots and worker log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-clickthrough-${{ github.run_id }}
+          path: |
+            test/e2e/report.json
+            test/e2e/shots/
+            test/e2e/.results/
+            test/e2e/.state/wrangler-dev.log
+          retention-days: 14
+          if-no-files-found: warn

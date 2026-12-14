@@ -6,12 +6,12 @@ import WebSocket from "ws";
 const staging = process.argv.includes("--staging");
 const baseUrl = (
   staging
-    ? "https://twenty-crm-enterprise-staging.rikitrader.workers.dev"
+    ? "https://twenty-crm-enterprise-staging.example.workers.dev"
     : (process.env.CANARY_BASE_URL ??
-      "https://twenty-crm-redis-free-canary.rikitrader.workers.dev")
+      "https://twenty-crm-redis-free-canary.example.workers.dev")
 ).replace(/\/$/, "");
 const probeUrl =
-  "https://twenty-enterprise-staging-probe.rikitrader.workers.dev";
+  "https://twenty-enterprise-staging-probe.example.workers.dev";
 const targetConfig = "wrangler.staging.jsonc";
 const probeConfig = "wrangler.staging-probe.jsonc";
 

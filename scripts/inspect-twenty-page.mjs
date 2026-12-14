@@ -4,7 +4,7 @@ import WebSocket from "ws";
 const websocketUrl = process.env.TWENTY_CDP_URL;
 assert.ok(websocketUrl, "Set TWENTY_CDP_URL");
 const twentyUrl = new URL(
-  process.env.TWENTY_URL ?? "https://twenty-crm.rikitrader.workers.dev/",
+  process.env.TWENTY_URL ?? "https://twenty-crm.example.workers.dev/",
 );
 const testEmail = process.env.TWENTY_TEST_EMAIL ?? "tim@apple.dev";
 const testPassword = process.env.TWENTY_TEST_PASSWORD ?? "tim@apple.dev";

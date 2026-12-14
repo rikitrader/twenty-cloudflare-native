@@ -4,9 +4,9 @@ import { spawn } from "node:child_process";
 
 const PROBE_CONFIG = "wrangler.staging-probe.jsonc";
 const TARGET_URL =
-  "https://twenty-crm-enterprise-staging.rikitrader.workers.dev";
+  "https://twenty-crm-enterprise-staging.example.workers.dev";
 const PROBE_URL =
-  "https://twenty-enterprise-staging-probe.rikitrader.workers.dev";
+  "https://twenty-enterprise-staging-probe.example.workers.dev";
 const BASELINE_WINDOW_DAYS = 14;
 const BASELINE_PEAK_REQUESTS_PER_MINUTE = 1_525;
 const TARGET_MULTIPLIER = 5;

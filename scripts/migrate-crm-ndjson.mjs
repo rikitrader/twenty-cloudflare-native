@@ -31,7 +31,9 @@ let batch = [];
 let processed = Number(state.processed) || 0;
 let failed = Number(state.failed) || 0;
 
-async function flush() {
+/** Sends the batch read up to `upTo`. Only then does the state move past those lines, so a run started again
+ * after a failure sends the same batch (same runId and cursor) and the server counts it once. */
+async function flush(upTo) {
   if (!batch.length) return;
   const payload = batch;
   batch = [];
@@ -40,16 +42,19 @@ async function flush() {
     return;
   }
   const runId = String(state.runId ?? `${workspaceId}-${Date.now()}`);
-  state.runId = runId;
+  if (!state.runId) { state.runId = runId; writeFileSync(statePath, JSON.stringify(state, null, 2)); }
   const response = await fetch(`${endpoint}/api/crm/import`, {
     method: "POST",
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "x-workspace-id": workspaceId, "x-request-id": `migration-${runId}-${line}` },
-    body: JSON.stringify({ runId, cursor: String(line), objectType: payload[0].objectType, records: payload.map((item) => item.record), done: false }),
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "x-workspace-id": workspaceId, "x-request-id": `migration-${runId}-${upTo}` },
+    body: JSON.stringify({ runId, cursor: String(upTo), objectType: payload[0].objectType, records: payload.map((item) => item.record), done: false }),
   });
   if (!response.ok) throw new Error(`import batch failed (${response.status}): ${await response.text()}`);
   const result = await response.json();
-  state.cursor = result?.data?.cursor ?? String(line);
-  processed += payload.length;
+  state.cursor = result?.data?.cursor ?? String(upTo);
+  processed += result?.data?.processed ?? payload.length;
+  failed += result?.data?.failed ?? 0;
+  state.line = upTo; state.processed = processed; state.failed = failed;
+  writeFileSync(statePath, JSON.stringify(state, null, 2));
 }
 
 const rl = createInterface({ input: createReadStream(input), crlfDelay: Infinity });
@@ -60,15 +65,11 @@ for await (const raw of rl) {
   let parsed;
   try { parsed = JSON.parse(raw); } catch { failed += 1; continue; }
   if (!parsed || !/^(contact|company|opportunity)$/.test(parsed.objectType) || !parsed.record || typeof parsed.record !== "object") { failed += 1; continue; }
-  if (batch.length && batch[0].objectType !== parsed.objectType) await flush();
+  if (batch.length && batch[0].objectType !== parsed.objectType) await flush(line - 1);
   batch.push(parsed);
-  if (batch.length >= batchSize) await flush();
-  state.line = line;
-  state.processed = processed;
-  state.failed = failed;
-  writeFileSync(statePath, JSON.stringify(state, null, 2));
+  if (batch.length >= batchSize) await flush(line);
 }
-await flush();
+await flush(line);
 if (!dryRun && state.runId) {
   const response = await fetch(`${endpoint}/api/crm/import`, {
     method: "POST",

@@ -6,9 +6,14 @@ on:
   workflow_dispatch:
     inputs:
       observation_url:
-        description: "Production Worker URL after the controlled Redis-free cutover"
+        description: "Production CRM to observe (requires its matching ops token secret)"
+        type: choice
+        options:
+          - https://crm.initech.example
+          - https://globex.example
+          - https://crm.acme.example
         required: false
-        default: "https://twenty-crm.observatorio-publico.workers.dev"
+        default: "https://crm.initech.example"
 
 permissions:
   contents: read
@@ -23,15 +28,34 @@ jobs:
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-      - run: bun run scripts/run-production-observation.mjs
-        env:
-          OBSERVATION_URL: ${{ inputs.observation_url }}
-      - name: Preserve observation sample
-        if: always()
+      - name: Capture authenticated observation sample
+        shell: bash
         run: |
-          bun run scripts/run-production-observation.mjs > g13-observation.json
+          set -o pipefail
+          case "${OBSERVATION_URL:-https://crm.initech.example}" in
+            https://globex.example) export OPS_TOKEN="$GLOBEX_OPS_TOKEN" ;;
+            https://crm.acme.example) export OPS_TOKEN="$ACME_OPS_TOKEN" ;;
+            https://crm.initech.example) ;;
+            *) echo "Unsupported observation target" >&2; exit 1 ;;
+          esac
+          unset GLOBEX_OPS_TOKEN ACME_OPS_TOKEN
+          if [ -z "${OPS_TOKEN//[[:space:]]/}" ] && [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            # No token is provisioned (deliberate, 2026-10-27). Record the blocked
+            # sample and skip cleanly; G13 readiness still reads the committed
+            # evidence file, so a skip can never count as a passed observation.
+            # Manual dispatch keeps failing loudly when its token is missing.
+            printf '{\n  "capturedAt": "%s",\n  "result": "blocked",\n  "reason": "OPS_TOKEN is not provisioned; scheduled observation skipped"\n}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" | tee g13-observation.json
+            echo "::notice title=G13 observation skipped::OPS_TOKEN is not provisioned; no authenticated sample captured."
+            exit 0
+          fi
+          bun run scripts/run-production-observation.mjs | tee g13-observation.json
         env:
           OBSERVATION_URL: ${{ inputs.observation_url }}
+          # Scheduled/default target remains Initech. Never send one deployment's
+          # token to another CRM. Missing secrets make the script fail explicitly.
+          OPS_TOKEN: ${{ secrets.OPS_TOKEN }}
+          GLOBEX_OPS_TOKEN: ${{ secrets.GLOBEX_OPS_TOKEN }}
+          ACME_OPS_TOKEN: ${{ secrets.ACME_OPS_TOKEN }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

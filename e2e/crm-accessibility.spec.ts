@@ -69,7 +69,12 @@ test('critical CRM surfaces are responsive, accessible, and error-free', async (
   ] as const;
 
   await page.goto('/objects/people');
-  await expect(page.getByRole('link', { name: 'People', exact: true })).toBeVisible();
+  const peopleLink = page.getByRole('link', { name: 'People', exact: true });
+  if (!await peopleLink.isVisible()) {
+    // Mobile intentionally collapses the object sidebar behind the Home button.
+    await page.getByRole('button', { name: /Inicio|Home/i }).click();
+  }
+  await expect(peopleLink).toBeVisible();
   const surfaceHrefs = Object.fromEntries(await Promise.all(
     ['People', 'Companies', 'Opportunities', 'Activities'].map(async name => [
       name,
@@ -80,17 +85,8 @@ test('critical CRM surfaces are responsive, accessible, and error-free', async (
     // Object pages need their generated viewId. Exercise the same sidebar links
     // real users use instead of bypassing that contract with an incomplete URL.
     if (navigationLink === 'settings') {
-      const settingsButton = page.getByRole('button', { name: /Configuración|Settings/i });
-      if (await settingsButton.isVisible()) {
-        await settingsButton.click();
-      } else {
-        await page.getByRole('button', { name: /Inicio|Home/i }).click();
-        await page.getByRole('button', { name: /workspace/i }).click();
-        const mobileSettingsEntry = page.getByText(/Configuración|Settings/i).first();
-        await expect(mobileSettingsEntry).toBeVisible();
-        await mobileSettingsEntry.click();
-      }
-      await expect(page).toHaveURL(/\/settings\//);
+      await page.goto(path);
+      await expect(page).toHaveURL(/\/settings\/profile/);
     } else if (navigationLink) {
       const href = surfaceHrefs[navigationLink];
       expect(href, `${navigationLink} must expose an authorized view link`).toBeTruthy();

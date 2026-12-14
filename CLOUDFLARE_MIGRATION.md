@@ -7,7 +7,7 @@
 
 Baseline commit: `a200957e1a0539140949c95378b13513d62f8414`
 
-Upstream Twenty source checkout: `/Users/ricardoprieto/projects/twenty-upstream`
+Upstream Twenty source checkout: `../twenty-upstream`
 at commit `2cb6c6da94e8be914aede6f2aa716f8594915d1a`. The primary server schema
 and migrations are under `packages/twenty-server/src/database/typeorm/core`.
 The local `feat/full-native-stack` and `feat/phase2-cf-native` branches were

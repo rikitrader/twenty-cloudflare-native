@@ -1,13 +1,15 @@
-import { bearerAuthorized, sanitizedErrorMessage } from "./lib";
-import { validJob } from "./job-envelope";
+import { sanitizedErrorMessage } from "./lib";
+import { deterministicFailureId, validJob } from "./job-envelope";
 import {
   accessIdentityForRequest,
+  bearerMatches,
   type AccessIdentity,
 } from "./access";
 import type {
   CloudflareJobFailure,
   CloudflareTwentyJob,
   Env,
+  WebhookMessage,
 } from "./types";
 
 const MAX_PAGE_SIZE = 100;
@@ -197,6 +199,179 @@ export async function consumeJobFailureBatch(
       message.retry({ delaySeconds: Math.min(300, 2 ** message.attempts) });
     }
   }
+}
+
+const EVENT_PURGE_ROWS = 5_000;
+const EVENT_FAILURE_REASONS = "'event-retry-exhausted', 'invalid-event-envelope'";
+
+function isEventEnvelope(value: unknown): value is WebhookMessage {
+  const event = value as Partial<WebhookMessage> | null;
+  return (
+    !!event &&
+    typeof event === "object" &&
+    typeof event.eventId === "string" &&
+    event.eventId.length > 0 &&
+    typeof event.type === "string" &&
+    typeof event.payload === "string" &&
+    typeof event.receivedAt === "string"
+  );
+}
+
+// An older Worker (after a rollback) runs a dead-lettered event as a job, which files it as an invalid one.
+const ROLLED_BACK_EVENT_ID = `CASE WHEN reason = 'invalid-queue-envelope' AND job_id IS NULL
+  AND json_valid(job_json) THEN CASE WHEN json_type(job_json, '$.payload') = 'text'
+  THEN json_extract(job_json, '$.eventId') END END`;
+
+const eventFailureId = (eventId: string) =>
+  deterministicFailureId(`event\0${eventId}`);
+
+/**
+ * Closes an event's failure row once the event has been processed, however it was sent again
+ * (the CRM outbox replay never touches this ledger itself).
+ */
+export async function resolveEventFailure(
+  env: Env,
+  eventId: string,
+  messageId: string,
+): Promise<void> {
+  const id = await eventFailureId(eventId);
+  const now = new Date().toISOString();
+  const resolved = await env.OPS_DB.prepare(
+    `UPDATE job_failures SET status = 'replayed',
+       replay_count = replay_count + 1, version = version + 1,
+       resolved_at = ?, last_seen_at = ?
+     WHERE +status = 'quarantined'
+       AND (id = ? OR (job_id IS NULL AND ${ROLLED_BACK_EVENT_ID} = ?))
+     RETURNING id`,
+  )
+    .bind(now, now, id, eventId)
+    .all<{ id: string }>();
+  for (const row of resolved.results) await env.OPS_DB.prepare(
+    `INSERT OR IGNORE INTO job_failure_audit (
+       failure_id, event_key, action, actor, from_status, to_status,
+       note, metadata_json, created_at
+     ) VALUES (?, ?, 'replay_enqueued', 'system:event-consumer',
+       'quarantined', 'replayed', 'event processed after redelivery', NULL, ?)`,
+  )
+    .bind(row.id, `completed:${row.id}:${messageId}`, now)
+    .run();
+}
+
+/**
+ * Exhausted CRM events share the job_failures ledger and its replay controls. The row is keyed by
+ * event id, so an event that fails again after a replay reopens its own row.
+ */
+export async function consumeEventFailureBatch(
+  batch: MessageBatch<unknown>,
+  env: Env,
+): Promise<void> {
+  // A new failure of a replayed event reopens its row; the same message delivered twice does not.
+  const reopens = `(job_failures.status IN ('replayed', 'replay_pending')
+    AND NOT EXISTS (SELECT 1 FROM job_failure_audit WHERE event_key = ?10))`;
+  for (const message of batch.messages) {
+    try {
+      const event = isEventEnvelope(message.body) ? message.body : null;
+      const id = event
+        ? await eventFailureId(event.eventId)
+        : `platform:${message.id}`;
+      const reason = event ? "event-retry-exhausted" : "invalid-event-envelope";
+      const now = new Date().toISOString();
+      await env.OPS_DB.batch([
+        env.OPS_DB.prepare(
+          `INSERT INTO job_failures (
+             id, source, status, reason, job_id, queue_name, job_name,
+             job_json, failed_at, first_seen_at, last_seen_at
+           ) VALUES (?1, 'platform', 'quarantined', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+           ON CONFLICT(id) DO UPDATE SET
+             last_seen_at = excluded.last_seen_at,
+             delivery_count = job_failures.delivery_count + 1,
+             version = job_failures.version + ${reopens},
+             replay_job_id = CASE WHEN NOT ${reopens} THEN job_failures.replay_job_id END,
+             replay_requested_at = CASE WHEN NOT ${reopens} THEN job_failures.replay_requested_at END,
+             resolved_at = CASE WHEN NOT ${reopens} THEN job_failures.resolved_at END,
+             status = CASE WHEN ${reopens} THEN 'quarantined' ELSE job_failures.status END`,
+        ).bind(
+          id,
+          reason,
+          event?.eventId ?? null,
+          batch.queue.replace(/-dlq$/, ""),
+          event?.type ?? null,
+          safeStringify(message.body),
+          message.timestamp.toISOString(),
+          now,
+          now,
+          `ingested:${id}:${message.id}`,
+        ),
+        env.OPS_DB.prepare(
+          `INSERT OR IGNORE INTO job_failure_audit (
+             failure_id, event_key, action, actor, from_status, to_status,
+             note, metadata_json, created_at
+           ) SELECT id, ?, 'ingested', 'system:queue-dlq', NULL, status,
+             NULL, ?, ? FROM job_failures WHERE id = ?`,
+        ).bind(
+          `ingested:${id}:${message.id}`,
+          safeStringify({ source: "platform", queue: batch.queue, reason }),
+          now,
+          id,
+        ),
+      ]);
+      message.ack();
+    } catch (error) {
+      console.error(
+        "event failure ledger ingest failed",
+        sanitizedErrorMessage(error),
+      );
+      message.retry({ delaySeconds: Math.min(300, 2 ** message.attempts) });
+    }
+  }
+}
+
+/** Deletes the events kept for a workspace that no longer exists; their payloads are its data. */
+export async function purgeWorkspaceEventFailures(
+  env: Env,
+  workspaceId: string,
+): Promise<void> {
+  if (await env.CRM_DB!.prepare("SELECT 1 FROM workspaces WHERE id = ?").bind(workspaceId).first())
+    return;
+  const owned = `SELECT id FROM job_failures WHERE CASE WHEN json_valid(job_json)
+    THEN CASE WHEN json_valid(json_extract(job_json, '$.payload'))
+    THEN json_extract(json_extract(job_json, '$.payload'), '$.workspaceId') END END = ?`;
+  await env.OPS_DB.batch([
+    env.OPS_DB.prepare(`DELETE FROM job_failure_audit WHERE failure_id IN (${owned})`).bind(workspaceId),
+    env.OPS_DB.prepare(`DELETE FROM job_failures WHERE id IN (${owned})`).bind(workspaceId),
+  ]);
+  // Every event of every workspace is in this table, so each statement reads a fixed range of it.
+  const range = await env.OPS_DB.prepare(
+    "SELECT (SELECT MIN(id) FROM events) AS first, (SELECT MAX(id) FROM events) AS last",
+  ).first<{ first: number | null; last: number | null }>();
+  if (range?.first == null || range.last == null) return;
+  for (let from = range.first; from <= range.last; from += EVENT_PURGE_ROWS)
+    await env.OPS_DB.prepare(
+      `DELETE FROM events WHERE id >= ? AND id < ? AND CASE WHEN json_valid(payload)
+         THEN json_extract(payload, '$.workspaceId') END = ?`,
+    ).bind(from, from + EVENT_PURGE_ROWS, workspaceId).run();
+}
+
+/** Quarantined events for the operations alert: all of them, those seen since `since`, and the
+ * newest ids, which an administrator needs for the CRM outbox replay. */
+export async function quarantinedEventCounts(
+  env: Env,
+  since: string,
+): Promise<{ total: number; recent: number; eventIds: string }> {
+  const row = await env.OPS_DB.prepare(
+    `SELECT COUNT(*) AS total, COALESCE(SUM(last_seen_at >= ?), 0) AS recent,
+       (SELECT GROUP_CONCAT(job_id, ', ') FROM (
+          SELECT COALESCE(job_id, ${ROLLED_BACK_EVENT_ID}) AS job_id
+          FROM job_failures WHERE status = 'quarantined'
+            AND (reason = 'event-retry-exhausted' OR ${ROLLED_BACK_EVENT_ID} IS NOT NULL)
+          ORDER BY last_seen_at DESC LIMIT 5)) AS eventIds
+     FROM job_failures
+     WHERE status = 'quarantined' AND (reason IN (${EVENT_FAILURE_REASONS})
+       OR ${ROLLED_BACK_EVENT_ID} IS NOT NULL)`,
+  )
+    .bind(since)
+    .first<{ total: number; recent: number; eventIds: string | null }>();
+  return { total: Number(row?.total ?? 0), recent: Number(row?.recent ?? 0), eventIds: row?.eventIds ?? "" };
 }
 
 function encodeCursor(row: Pick<FailureRow, "first_seen_at" | "id">): string {
@@ -556,6 +731,29 @@ async function compensateReplay(
   ]);
 }
 
+async function sendReplayJob(
+  env: Env,
+  originalJob: CloudflareTwentyJob,
+  replayJobId: string,
+  now: string,
+  failureId: string,
+): Promise<void> {
+  const replayJob: CloudflareTwentyJob = {
+    ...originalJob,
+    id: replayJobId,
+    createdAt: now,
+    notBefore: undefined,
+    dedupeClaimed: false,
+    replayOfFailureId: failureId,
+  };
+  await releaseReplayDedupe(env, originalJob);
+  const queue =
+    originalJob.queueName === "__cloudflare_canary__" && env.CANARY_QUEUE
+      ? env.CANARY_QUEUE
+      : env.JOBS_QUEUE;
+  await queue.send(replayJob);
+}
+
 async function replayFailure(
   request: Request,
   env: Env,
@@ -590,7 +788,10 @@ async function replayFailure(
   } catch {
     return json({ error: "stored job payload is invalid" }, { status: 409 });
   }
-  if (!validJob(originalJob))
+  // An event is replayed exactly as it was first sent: its event id is what makes the event
+  // consumer skip the workflow runs and deliveries it already created.
+  const event = !validJob(originalJob) && isEventEnvelope(originalJob) ? originalJob : null;
+  if (!event && !validJob(originalJob))
     return json({ error: "stored envelope is not replayable" }, { status: 409 });
 
   const now = new Date().toISOString();
@@ -633,22 +834,9 @@ async function replayFailure(
       status: 409,
     });
 
-  const replayJob: CloudflareTwentyJob = {
-    ...originalJob,
-    id: replayJobId,
-    createdAt: now,
-    notBefore: undefined,
-    dedupeClaimed: false,
-    replayOfFailureId: id,
-  };
-
   try {
-    await releaseReplayDedupe(env, originalJob);
-    const queue =
-      originalJob.queueName === "__cloudflare_canary__" && env.CANARY_QUEUE
-        ? env.CANARY_QUEUE
-        : env.JOBS_QUEUE;
-    await queue.send(replayJob);
+    if (event) await env.EVENTS_QUEUE.send(event);
+    else await sendReplayJob(env, originalJob as CloudflareTwentyJob, replayJobId, now, id);
   } catch (error) {
     await compensateReplay(
       env,
@@ -763,7 +951,8 @@ async function bulkReplayFailures(
       continue;
     }
     try {
-      if (!validJob(JSON.parse(row.job_json)))
+      const envelope: unknown = JSON.parse(row.job_json);
+      if (!validJob(envelope) && !isEventEnvelope(envelope))
         preflightErrors.push({ id: item.id, error: "invalid job envelope" });
     } catch {
       preflightErrors.push({ id: item.id, error: "invalid job payload" });
@@ -837,12 +1026,7 @@ export async function handleJobFailureOperations(
     return json({ error: "Cloudflare Access identity required" }, {
       status: 403,
     });
-  if (
-    !bearerAuthorized(
-      request.headers.get("authorization"),
-      env.OPS_TOKEN,
-    )
-  )
+  if (!(await bearerMatches(request.headers.get("authorization"), env.OPS_TOKEN)))
     return json({ error: "unauthorized" }, { status: 401 });
   if (
     env.OPS_RATE_LIMITER &&

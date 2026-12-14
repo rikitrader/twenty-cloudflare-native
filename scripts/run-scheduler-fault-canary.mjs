@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 const BASE_URL =
   process.env.CANARY_BASE_URL ??
-  "https://twenty-crm-redis-free-canary.rikitrader.workers.dev";
+  "https://twenty-crm-redis-free-canary.example.workers.dev";
 const POLL_INTERVAL_MS = 2_000;
 const TIMEOUT_MS = 4 * 60_000;
 

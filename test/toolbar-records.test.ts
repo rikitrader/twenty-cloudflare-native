@@ -29,15 +29,18 @@ const read=async(op:string,variables:Record<string,unknown>={},workspace='alpha'
   return {status:response.status,body:await response.json() as any};
 };
 
-it('supplies hidden read-only workflow metadata required by the command toolbar without enabling workflow navigation',async()=>{
+it('lists Workflows as a navigable object whose derived fields stay read-only, and keeps versions system-managed',async()=>{
   const objects=await crmMetadata(env,'alpha');
-  for(const name of ['workflow','workflowVersion']) {
-    const metadata=objects.find(object=>object.nameSingular===name)!;
-    expect(metadata).toMatchObject({isSystem:true,isUICreatable:false,isUIEditable:false,writability:'SYSTEM'});
-    expect(metadata.fieldsList.every((field:any)=>field.writability==='SYSTEM')).toBe(true);
-  }
+  const workflow=objects.find(object=>object.nameSingular==='workflow')!;
+  expect(workflow).toMatchObject({isSystem:false});
+  const writable=(name:string)=>workflow.fieldsList.find((field:any)=>field.name===name).writability;
+  expect(['name','description'].map(writable)).toEqual(['OPEN','OPEN']);
+  expect(['statuses','lastPublishedVersionId','versions'].map(writable)).toEqual(['SYSTEM','SYSTEM','SYSTEM']);
+  const version=objects.find(object=>object.nameSingular==='workflowVersion')!;
+  expect(version).toMatchObject({isSystem:true,isUICreatable:false,isUIEditable:false,writability:'SYSTEM'});
+  expect(version.fieldsList.every((field:any)=>field.writability==='SYSTEM')).toBe(true);
   const navigation=await crmNavigation(env,'alpha',objects);
-  expect(navigation.map(item=>item.name)).toEqual(['People','Companies','Opportunities','Activities']);
+  expect(navigation.map(item=>item.name)).toEqual(['People','Companies','Opportunities','Activities','Tasks','Notes','Workflows']);
 });
 
 it('returns the persisted native workflow current definition rather than empty placeholder results',async()=>{
